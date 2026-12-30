@@ -14,6 +14,14 @@
 <section id="dashboard" class="hidden">
 <div class="card"><div class="row"><div><h1>COMMAND CENTER</h1><p class="muted" id="identity"></p></div><button class="btn secondary" id="logout">END SESSION</button></div><div class="grid"><div><div class="stats" id="missionCount">—</div><div class="muted">MISSIONS</div></div><div><div class="stats" id="publishedCount">—</div><div class="muted">PUBLISHED</div></div></div></div>
 <div class="card"><h2>MISSION CONTROL</h2><p class="muted">Create missions and manage their visibility. Stage answers remain server-side and are not exposed in this panel.</p><form id="missionForm"><div class="grid"><div><label>MISSION TITLE</label><input id="title" required maxlength="100" placeholder="e.g. SECOND SIGNAL"></div><div><label>SLUG</label><input id="slug" required pattern="[a-z0-9-]+" placeholder="second-signal"></div><div><label>TYPE</label><select id="type"><option value="puzzle">Puzzle</option><option value="investigation">Investigation</option><option value="cipher">Cipher</option></select></div><div><label>DIFFICULTY</label><select id="difficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="classified">Classified</option></select></div><div><label>XP REWARD</label><input id="points" type="number" min="0" max="1000000" value="100" required></div><div><label>MAX ATTEMPTS</label><input id="attempts" type="number" min="1" max="100" value="5"></div></div><label>SHORT SUMMARY</label><input id="summary" maxlength="240" placeholder="Brief mission briefing"><label>MISSION DESCRIPTION</label><textarea id="description" placeholder="Mission briefing for agents"></textarea><button class="btn" id="createBtn">CREATE DRAFT MISSION</button></form><div id="missionMsg" class="status">New missions are saved as drafts until you publish them.</div><div id="missions"></div></div>
+<div class="card"><h2>MISSION STAGE MANAGER</h2><p class="muted">Create stages and save each correct answer securely. Saved answers are never shown again.</p>
+<label>SELECT MISSION</label><select id="stageMission"><option value="">Choose a mission...</option></select>
+<div id="stageArea" class="hidden"><div id="stageList" class="status">Select a mission.</div>
+<form id="stageForm"><input type="hidden" id="stageId"><div class="grid"><div><label>STAGE ORDER</label><input id="stageOrder" type="number" min="1" max="100" value="1" required></div><div><label>STAGE XP</label><input id="stagePoints" type="number" min="0" max="100000" value="25" required></div></div>
+<label>STAGE TITLE</label><input id="stageTitle" maxlength="120" required><label>INSTRUCTIONS / QUESTION</label><textarea id="stageInstructions" maxlength="10000" required></textarea>
+<label>CORRECT ANSWER (leave blank to keep existing)</label><input id="stageAnswer" type="password" maxlength="500" autocomplete="new-password">
+<div class="row"><button class="btn" id="saveStageBtn">SAVE STAGE</button><button class="btn secondary" type="button" id="newStageBtn">NEW STAGE</button></div></form>
+<div id="stageMsg" class="status">All stages need a secure answer before publishing.</div></div></div>
 </section></main>
 <script>
 (() => {
@@ -34,9 +42,38 @@
    const {data,error}=await sb.from('missions').select('id,slug,title,summary,difficulty,points_reward,status,created_at').order('created_at',{ascending:false});
    if(error){say('missionMsg','Could not load missions: '+error.message,true);return;}
    $('missionCount').textContent=data.length;$('publishedCount').textContent=data.filter(x=>x.status==='published').length;
-   $('missions').innerHTML=data.map(m=>'<div class="mission"><div class="row"><div><b>'+esc(m.title)+'</b> <span class="pill">'+esc(m.status)+'</span><div class="muted">'+esc(m.slug)+' · '+esc(m.difficulty)+' · '+m.points_reward+' XP</div></div><button class="btn secondary" data-id="'+m.id+'" data-status="'+(m.status==='published'?'draft':'published')+'">'+(m.status==='published'?'UNPUBLISH':'PUBLISH')+'</button></div></div>').join('')||'<p class="muted">No missions created yet.</p>';
-   $('missions').querySelectorAll('button').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;const {error}=await sb.from('missions').update({status:b.dataset.status,updated_at:new Date().toISOString()}).eq('id',b.dataset.id);if(error)say('missionMsg',error.message,true);else say('missionMsg','Mission status updated.');await loadMissions();}));
+   const keep=$('stageMission').value;
+   $('stageMission').innerHTML='<option value="">Choose a mission...</option>'+data.map(m=>'<option value="'+m.id+'">'+esc(m.title)+' ['+esc(m.status)+']</option>').join('');
+   if(data.some(m=>m.id===keep))$('stageMission').value=keep;
+   $('missions').innerHTML=data.map(m=>'<div class="mission"><div class="row"><div><b>'+esc(m.title)+'</b> <span class="pill">'+esc(m.status)+'</span><div class="muted">'+esc(m.slug)+' · '+esc(m.difficulty)+' · '+m.points_reward+' XP</div><button class="btn secondary" data-manage="'+m.id+'">MANAGE STAGES</button></div><button class="btn secondary" data-id="'+m.id+'" data-status="'+(m.status==='published'?'draft':'published')+'">'+(m.status==='published'?'UNPUBLISH':'PUBLISH')+'</button></div></div>').join('')||'<p class="muted">No missions created yet.</p>';
+   $('missions').querySelectorAll('[data-manage]').forEach(b=>b.addEventListener('click',()=>{$('stageMission').value=b.dataset.manage;$('stageArea').classList.remove('hidden');loadStages();}));
+   $('missions').querySelectorAll('[data-id]').forEach(b=>b.addEventListener('click',async()=>{b.disabled=true;if(b.dataset.status==='published'){const {error}=await sb.rpc('admin_publish_matrix_mission',{p_mission_id:b.dataset.id});if(error)say('missionMsg',error.message,true);else say('missionMsg','Mission published after secure stage checks.');}else{const {error}=await sb.from('missions').update({status:'draft',updated_at:new Date().toISOString()}).eq('id',b.dataset.id);if(error)say('missionMsg',error.message,true);else say('missionMsg','Mission returned to draft.');}await loadMissions();}));
  }
+
+ async function loadStages(){
+   const mid=$('stageMission').value;if(!mid){$('stageArea').classList.add('hidden');return;}
+   $('stageArea').classList.remove('hidden');say('stageList','Loading stages...');
+   const {data,error}=await sb.rpc('admin_list_mission_stages',{p_mission_id:mid});
+   if(error){say('stageList',error.message,true);return;}
+   $('stageList').innerHTML=data.map(s=>'<div class="mission"><b>'+s.stage_order+'. '+esc(s.title)+'</b><div class="muted">'+s.points_reward+' XP · '+(s.answer_configured?'ANSWER SECURED':'<span class="danger">ANSWER NOT SET</span>')+'</div><button class="btn secondary" data-edit="'+s.id+'">EDIT</button> <button class="btn warn" data-delete="'+s.id+'">DELETE</button></div>').join('')||'No stages yet.';
+   $('stageList').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>{const s=data.find(x=>x.id===b.dataset.edit);$('stageId').value=s.id;$('stageOrder').value=s.stage_order;$('stagePoints').value=s.points_reward;$('stageTitle').value=s.title;$('stageInstructions').value=s.instructions;$('stageAnswer').value='';$('saveStageBtn').textContent='UPDATE STAGE';}));
+   $('stageList').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Delete this stage?'))return;const {error}=await sb.from('mission_stages').delete().eq('id',b.dataset.delete);if(error)say('stageMsg',error.message,true);else say('stageMsg','Stage deleted.');await loadStages();}));
+ }
+ function resetStage(){ $('stageForm').reset();$('stageId').value='';$('stageOrder').value=1;$('stagePoints').value=25;$('saveStageBtn').textContent='SAVE STAGE';}
+ $('stageMission').addEventListener('change',loadStages);
+ $('newStageBtn').addEventListener('click',resetStage);
+ $('stageForm').addEventListener('submit',async e=>{
+   e.preventDefault();const mid=$('stageMission').value;if(!mid){say('stageMsg','Select a mission first.',true);return;}
+   $('saveStageBtn').disabled=true;const oldId=$('stageId').value;
+   const payload={mission_id:mid,stage_order:Number($('stageOrder').value),title:$('stageTitle').value.trim(),instructions:$('stageInstructions').value.trim(),points_reward:Number($('stagePoints').value)};
+   const res=oldId?await sb.from('mission_stages').update(payload).eq('id',oldId).select('id').single():await sb.from('mission_stages').insert(payload).select('id').single();
+   if(res.error){say('stageMsg',res.error.message,true);$('saveStageBtn').disabled=false;return;}
+   const answer=$('stageAnswer').value.trim();
+   if(answer){const {error}=await sb.rpc('admin_set_mission_stage_answer',{p_stage_id:res.data.id,p_answer:answer,p_validation_config:{}});if(error){say('stageMsg','Stage saved, answer setup failed: '+error.message,true);$('saveStageBtn').disabled=false;await loadStages();return;}}
+   say('stageMsg',answer?'Stage and secure answer saved.':'Stage saved. Add its answer before publishing.');
+   $('saveStageBtn').disabled=false;resetStage();await loadStages();
+ });
+
  function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;say('loginMsg','Verifying administrator credentials...');const {data,error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('loginBtn').disabled=false;if(error){say('loginMsg',error.message,true);return;}await enter(data.session);});
  $('logout').addEventListener('click',async()=>{await sb.auth.signOut();});
