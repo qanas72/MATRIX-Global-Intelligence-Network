@@ -16,6 +16,11 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [missions, setMissions] = useState([]);
+  const [selectedMission, setSelectedMission] = useState(null);
+  const [activeStage, setActiveStage] = useState(null);
+  const [answer, setAnswer] = useState('');
+  const [missionBusy, setMissionBusy] = useState(false);
+  const [missionNotice, setMissionNotice] = useState('');
 
   useEffect(() => {
     if (!supabase) return;
@@ -26,7 +31,7 @@ function App() {
 
   useEffect(() => {
     if (!supabase || !session?.user) { setProfile(null); return; }
-    supabase.from('profiles').select('codename, display_name, agent_code, rank_id, points_balance').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('codename, display_name, agent_code').eq('id', session.user.id).maybeSingle()
       .then(({ data }) => setProfile(data));
   }, [session]);
 
@@ -35,6 +40,33 @@ function App() {
     supabase.from('missions').select('id,title,summary,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
       .then(({ data }) => setMissions(data || []));
   }, []);
+
+  async function openMission(mission) {
+    if (!session) { setNotice('Sign in to access mission operations.'); location.hash = '#access'; return; }
+    setMissionBusy(true); setMissionNotice('Loading mission briefing...'); setSelectedMission(mission); setActiveStage(null); setAnswer('');
+    const { data, error } = await supabase.from('mission_stages')
+      .select('id,title,instructions,points_reward').eq('mission_id', mission.id).order('stage_order').limit(1).maybeSingle();
+    setActiveStage(data || null);
+    setMissionNotice(error ? error.message : data ? 'Briefing decrypted. Submit your answer below.' : 'No mission stage is configured yet.');
+    setMissionBusy(false);
+  }
+
+  async function submitAnswer(e) {
+    e.preventDefault();
+    if (!activeStage || !answer.trim()) return;
+    setMissionBusy(true); setMissionNotice('Validating response...');
+    const { data, error } = await supabase.rpc('submit_mission_answer', {
+      p_mission_id: selectedMission.id,
+      p_stage_id: activeStage.id,
+      p_answer: answer.trim(),
+      p_request_id: crypto.randomUUID()
+    });
+    if (error) setMissionNotice(error.message);
+    else if (data?.correct) setMissionNotice(data.mission_completed ? `MISSION COMPLETE — +${data.points_awarded} XP. Your record has been updated.` : `CORRECT — +${data.points_awarded} XP. Continue to the next stage.`);
+    else setMissionNotice(data?.code === 'incorrect_answer' ? 'INCORRECT SIGNAL. Review the briefing and try again.' : `Submission status: ${data?.code || 'unknown'}`);
+    if (data?.correct) setAnswer('');
+    setMissionBusy(false);
+  }
 
   async function authenticate(e) {
     e.preventDefault();
@@ -83,7 +115,7 @@ function App() {
 
       <section id="missions" className="mission-section">
         <div className="section-head"><div><div className="eyebrow">02 // LIVE OPERATIONS</div><h2>YOUR FIRST<br/><em>ASSIGNMENT.</em></h2></div><p>Operations will appear here as they are published by network command.</p></div>
-        <div className="mission-list">{missions.length ? missions.map((m,i)=><article className="mission" key={m.id}><span className="mission-index">0{i+1}</span><div><h3>{m.title}</h3><p>{m.summary || 'Encrypted briefing available to authorized agents.'}</p></div><span className="difficulty">{m.difficulty || 'CLASSIFIED'}</span><b className="mission-arrow">↗</b></article>) : <div className="empty-missions"><span className="pulse"></span><div><b>NO ACTIVE OPERATIONS</b><p>New missions are being prepared. Stand by, agent.</p></div><span className="classified">AWAITING DEPLOYMENT</span></div>}</div>
+        <div className="mission-list">{missions.length ? missions.map((m,i)=><article className="mission" key={m.id}><span className="mission-index">0{i+1}</span><div className="mission-info"><h3>{m.title}</h3><p>{m.summary || 'Encrypted briefing available to authorized agents.'}</p></div><span className="difficulty">{m.difficulty || 'CLASSIFIED'}</span><button className="mission-start" onClick={()=>openMission(m)}>{session ? 'OPEN ↗' : 'SIGN IN ↗'}</button></article>) : <div className="empty-missions"><span className="pulse"></span><div><b>NO ACTIVE OPERATIONS</b><p>New missions are being prepared. Stand by, agent.</p></div><span className="classified">AWAITING DEPLOYMENT</span></div>}</div>
       </section>
 
       <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
@@ -92,7 +124,7 @@ function App() {
         <div><div className="eyebrow">04 // IDENTITY PROTOCOL</div><h2>CLAIM YOUR<br/><em>CODENAME.</em></h2><p>Every agent starts with a clean record. Your identity inside MATRIX is defined by your actions.</p><div className="access-note"><span>◈</span> Your public profile uses a codename. Your email is never displayed publicly.</div></div>
         <div className="auth-panel">
           <div className="panel-top"><span>NETWORK AUTHENTICATION</span><span className="live-dot">● SECURE</span></div>
-          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>RECRUIT</b></span><span>POINTS <b>0 XP</b></span></div><button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/><button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
+          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>RECRUIT</b></span><span>POINTS <b>TRACKED IN LEDGER</b></span></div><button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/><button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
           <div className="panel-bottom">AUTH GATEWAY // SUPABASE SECURE IDENTITY</div>
         </div>
       </section>
