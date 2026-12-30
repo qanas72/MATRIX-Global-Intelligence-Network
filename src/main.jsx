@@ -19,6 +19,7 @@ function App() {
   const [missions, setMissions] = useState([]);
   const [selectedMission, setSelectedMission] = useState(null);
   const [activeStage, setActiveStage] = useState(null);
+  const [missionStages, setMissionStages] = useState([]);
   const [answer, setAnswer] = useState('');
   const [missionBusy, setMissionBusy] = useState(false);
   const [missionNotice, setMissionNotice] = useState('');
@@ -53,10 +54,22 @@ function App() {
   async function openMission(mission) {
     if (!session) { setNotice('Sign in to access mission operations.'); location.hash = '#access'; return; }
     setMissionBusy(true); setMissionNotice('Loading mission briefing...'); setSelectedMission(mission); setActiveStage(null); setAnswer('');
-    const { data, error } = await supabase.from('mission_stages')
-      .select('id,title,instructions,points_reward').eq('mission_id', mission.id).order('stage_order').limit(1).maybeSingle();
-    setActiveStage(data || null);
-    setMissionNotice(error ? error.message : data ? 'Briefing decrypted. Submit your answer below.' : 'No mission stage is configured yet.');
+    const [stageResult, attemptResult] = await Promise.all([
+      supabase.from('mission_stages').select('id,title,instructions,points_reward,stage_order')
+        .eq('mission_id', mission.id).order('stage_order'),
+      supabase.from('mission_attempts').select('stage_id')
+        .eq('mission_id', mission.id).eq('result', 'correct')
+    ]);
+    const stages = stageResult.data || [];
+    const completedIds = new Set((attemptResult.data || []).map(item => item.stage_id));
+    const nextStage = stages.find(stage => !completedIds.has(stage.id)) || null;
+    setMissionStages(stages);
+    setActiveStage(nextStage);
+    setMissionNotice(stageResult.error || attemptResult.error
+      ? (stageResult.error || attemptResult.error).message
+      : !stages.length ? 'No mission stage is configured yet.'
+      : nextStage ? 'Briefing decrypted. Complete each stage in sequence.'
+      : 'All stages in this mission are already completed.');
     setMissionBusy(false);
   }
 
@@ -71,9 +84,20 @@ function App() {
       p_request_id: crypto.randomUUID()
     });
     if (error) setMissionNotice(error.message);
-    else if (data?.correct) setMissionNotice(data.mission_completed ? `MISSION COMPLETE — +${data.points_awarded} XP. Your record has been updated.` : `CORRECT — +${data.points_awarded} XP. Continue to the next stage.`);
-    else setMissionNotice(data?.code === 'incorrect_answer' ? 'INCORRECT SIGNAL. Review the briefing and try again.' : `Submission status: ${data?.code || 'unknown'}`);
-    if (data?.correct) setAnswer('');
+    else if (data?.correct) {
+      setAnswer('');
+      if (data.mission_completed) {
+        setActiveStage(null);
+        setMissionNotice(`MISSION COMPLETE — +${data.points_awarded} XP. Your record has been updated.`);
+      } else {
+        const currentIndex = missionStages.findIndex(stage => stage.id === activeStage.id);
+        const nextStage = missionStages[currentIndex + 1] || null;
+        setActiveStage(nextStage);
+        setMissionNotice(nextStage
+          ? `STAGE COMPLETE — +${data.points_awarded} XP. NEXT: ${nextStage.title}.`
+          : `CORRECT — +${data.points_awarded} XP. Stage recorded.`);
+      }
+    } else setMissionNotice(data?.code === 'incorrect_answer' ? 'INCORRECT SIGNAL. Review the briefing and try again.' : `Submission status: ${data?.code || 'unknown'}`);
     setMissionBusy(false);
   }
 
@@ -129,7 +153,7 @@ function App() {
           <div className="eyebrow">SECURE BRIEFING // {selectedMission.difficulty?.toUpperCase() || 'CLASSIFIED'}</div>
           <h3>{selectedMission.title}</h3>
           {selectedMission.description && <p className="mission-description">{selectedMission.description}</p>}
-          {activeStage && <><h4>{activeStage.title}</h4><p>{activeStage.instructions}</p><form onSubmit={submitAnswer} className="mission-answer-form"><input value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="ENTER DECODED RESPONSE" autoComplete="off" maxLength="500"/><button className="primary" disabled={missionBusy || !answer.trim()}>{missionBusy ? 'PROCESSING...' : 'SUBMIT RESPONSE ↗'}</button></form></>}
+          {activeStage && <><div className="stage-count">STAGE {missionStages.findIndex(stage=>stage.id===activeStage.id)+1} / {missionStages.length}</div><h4>{activeStage.title}</h4><p>{activeStage.instructions}</p><form onSubmit={submitAnswer} className="mission-answer-form"><input value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="ENTER DECODED RESPONSE" autoComplete="off" maxLength="500"/><button className="primary" disabled={missionBusy || !answer.trim()}>{missionBusy ? 'PROCESSING...' : 'SUBMIT RESPONSE ↗'}</button></form></>}
           {missionNotice && <p className="mission-feedback">{missionNotice}</p>}
         </div>}
       </section>
