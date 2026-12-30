@@ -116,6 +116,12 @@ function App() {
       <section id="missions" className="mission-section">
         <div className="section-head"><div><div className="eyebrow">02 // LIVE OPERATIONS</div><h2>YOUR FIRST<br/><em>ASSIGNMENT.</em></h2></div><p>Operations will appear here as they are published by network command.</p></div>
         <div className="mission-list">{missions.length ? missions.map((m,i)=><article className="mission" key={m.id}><span className="mission-index">0{i+1}</span><div className="mission-info"><h3>{m.title}</h3><p>{m.summary || 'Encrypted briefing available to authorized agents.'}</p></div><span className="difficulty">{m.difficulty || 'CLASSIFIED'}</span><button className="mission-start" onClick={()=>openMission(m)}>{session ? 'OPEN ↗' : 'SIGN IN ↗'}</button></article>) : <div className="empty-missions"><span className="pulse"></span><div><b>NO ACTIVE OPERATIONS</b><p>New missions are being prepared. Stand by, agent.</p></div><span className="classified">AWAITING DEPLOYMENT</span></div>}</div>
+        {selectedMission && <div className="mission-console">
+          <div className="eyebrow">SECURE BRIEFING // {selectedMission.difficulty?.toUpperCase() || 'CLASSIFIED'}</div>
+          <h3>{selectedMission.title}</h3>
+          {activeStage && <><h4>{activeStage.title}</h4><p>{activeStage.instructions}</p><form onSubmit={submitAnswer} className="mission-answer-form"><input value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="ENTER DECODED RESPONSE" autoComplete="off" maxLength="500"/><button className="primary" disabled={missionBusy || !answer.trim()}>{missionBusy ? 'PROCESSING...' : 'SUBMIT RESPONSE ↗'}</button></form></>}
+          {missionNotice && <p className="mission-feedback">{missionNotice}</p>}
+        </div>}
       </section>
 
       <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
