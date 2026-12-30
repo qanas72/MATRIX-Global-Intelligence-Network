@@ -31,6 +31,10 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://rnfhwvqpstiidiazrxgl.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_7gnKL04PBieviJUeic9SYw_fOxJa1Kj
+      - name: Include EMPEROR PANEL
+        run: |
+          mkdir -p dist/emperorpanel
+          cp emperorpanel/index.html dist/emperorpanel/index.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
