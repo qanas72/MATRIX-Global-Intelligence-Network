@@ -40,7 +40,6 @@ function App() {
     if (incoming) {
       const clean = incoming.trim().toUpperCase();
       setInviteCode(clean);
-      localStorage.setItem('matrix_pending_invite', clean);
     }
   }, []);
 
@@ -168,7 +167,8 @@ function App() {
           }
         });
     const { error } = await action;
-    setNotice(error ? error.message : authMode === 'signup' ? 'Account request received. Check your email if confirmation is enabled.' : 'Access granted.');
+    if (error && authMode === 'signup') localStorage.removeItem('matrix_pending_invite');
+    setNotice(error ? error.message : authMode === 'signup' ? 'Account request received. Verify your email, then sign in to activate your invitation.' : 'Access granted.');
     setBusy(false);
   }
 
