@@ -13,6 +13,10 @@ function App() {
   const [agentStats, setAgentStats] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [inviteCode, setInviteCode] = useState(() => new URLSearchParams(window.location.search).get('invite')?.toUpperCase() || '');
+  const [referral, setReferral] = useState(null);
+  const [referralNotice, setReferralNotice] = useState('');
+  const [referralBusy, setReferralBusy] = useState(false);
   const [authMode, setAuthMode] = useState('signin');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -30,6 +34,48 @@ function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const incoming = new URLSearchParams(window.location.search).get('invite');
+    if (incoming) {
+      const clean = incoming.trim().toUpperCase();
+      setInviteCode(clean);
+      localStorage.setItem('matrix_pending_invite', clean);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !session?.user) { setProfile(null); setAgentStats(null); setReferral(null); return; }
+    let active = true;
+    async function loadReferral() {
+      const [codeResult, countResult, xpResult] = await Promise.all([
+        supabase.rpc('create_my_matrix_invite'),
+        supabase.from('invite_redemptions').select('id', { count: 'exact', head: true }).eq('inviter_id', session.user.id),
+        supabase.from('point_ledger').select('amount').eq('user_id', session.user.id).eq('transaction_type', 'referral_invite')
+      ]);
+      if (!active) return;
+      if (!codeResult.error && codeResult.data?.code) {
+        const shareUrl = `${window.location.origin}${window.location.pathname}?invite=${encodeURIComponent(codeResult.data.code)}#access`;
+        setReferral({ code: codeResult.data.code, link: shareUrl, invites: countResult.count || 0, xp: (xpResult.data || []).reduce((sum, row) => sum + Number(row.amount || 0), 0) });
+      } else setReferralNotice(codeResult.error?.message || 'Referral link is not available yet.');
+    }
+    loadReferral();
+    async function redeemPendingInvite() {
+      const pending = localStorage.getItem('matrix_pending_invite');
+      if (!pending || referralBusy) return;
+      setReferralBusy(true);
+      const { error } = await supabase.rpc('redeem_matrix_invite', { p_code: pending });
+      if (!error) {
+        localStorage.removeItem('matrix_pending_invite');
+        setReferralNotice('INVITATION VERIFIED. Your inviter has received referral XP.');
+      } else if (/already been used|already used/i.test(error.message || '')) {
+        localStorage.removeItem('matrix_pending_invite');
+      } else setReferralNotice(error.message || 'Invitation verification is pending.');
+      setReferralBusy(false);
+    }
+    redeemPendingInvite();
+    return () => { active = false; };
+  }, [session]);
 
   useEffect(() => {
     if (!supabase || !session?.user) { setProfile(null); setAgentStats(null); return; }
@@ -105,12 +151,19 @@ function App() {
     e.preventDefault();
     if (!supabase) { setNotice('Supabase configuration is missing. Add the environment variables first.'); return; }
     setBusy(true); setNotice('');
+    if (authMode === 'signup' && !inviteCode.trim()) {
+      setNotice('INVITATION CODE REQUIRED. Ask an active MATRIX agent for a personal invite link.');
+      setBusy(false);
+      return;
+    }
+    if (authMode === 'signup') localStorage.setItem('matrix_pending_invite', inviteCode.trim().toUpperCase());
     const action = authMode === 'signin'
       ? supabase.auth.signInWithPassword({ email, password })
       : supabase.auth.signUp({
           email,
           password,
           options: {
+            data: { matrix_invite_code: inviteCode.trim().toUpperCase() },
             emailRedirectTo: 'https://qanas72.github.io/MATRIX-Global-Intelligence-Network/'
           }
         });
@@ -170,7 +223,18 @@ function App() {
         <div><div className="eyebrow">04 // IDENTITY PROTOCOL</div><h2>CLAIM YOUR<br/><em>CODENAME.</em></h2><p>Every agent starts with a clean record. Your identity inside MATRIX is defined by your actions.</p><div className="access-note"><span>◈</span> Your public profile uses a codename. Your email is never displayed publicly.</div></div>
         <div className="auth-panel">
           <div className="panel-top"><span>NETWORK AUTHENTICATION</span><span className="live-dot">● SECURE</span></div>
-          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>{agentStats?.rank || 'RECRUIT'}</b></span><span>POINTS <b>{Number(agentStats?.points || 0).toLocaleString()} XP</b></span></div>{agentStats?.next_rank && <p className="rank-next">{agentStats.points_to_next} XP TO {agentStats.next_rank.toUpperCase()}</p>}<button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/><button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
+          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>{agentStats?.rank || 'RECRUIT'}</b></span><span>POINTS <b>{Number(agentStats?.points || 0).toLocaleString()} XP</b></span></div>{agentStats?.next_rank && <p className="rank-next">{agentStats.points_to_next} XP TO {agentStats.next_rank.toUpperCase()}</p>}
+            <div className="referral-panel">
+              <div className="referral-heading">AGENT RECRUITMENT // PERSONAL INVITE</div>
+              {referral ? <>
+                <div className="referral-code">{referral.code}</div>
+                <div className="referral-stats"><span>SUCCESSFUL INVITES <b>{referral.invites}</b></span><span>REFERRAL XP <b>{referral.xp}</b></span></div>
+                <button className="primary full" onClick={async()=>{try{await navigator.clipboard.writeText(referral.link);setReferralNotice('INVITE LINK COPIED. Share it with a trusted contact.');}catch{setReferralNotice('Copy unavailable. Share this link: '+referral.link);}}}>COPY PERSONAL INVITE LINK ↗</button>
+                <div className="referral-url">{referral.link}</div>
+              </> : <p className="referral-status">Preparing your secure invite link...</p>}
+              {referralNotice && <p className="referral-status">{referralNotice}</p>}
+            </div>
+            <button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/>{authMode === 'signup' && <><label>INVITATION CODE</label><input value={inviteCode} onChange={e=>setInviteCode(e.target.value.toUpperCase())} placeholder="ENTER YOUR INVITE CODE" autoComplete="off" required/></>}<button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
           <div className="panel-bottom">AUTH GATEWAY // SUPABASE SECURE IDENTITY</div>
         </div>
       </section>
