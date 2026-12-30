@@ -14,6 +14,11 @@ function App() {
   const [leaderboard, setLeaderboard] = useState([]);
   const [leaderboardBusy, setLeaderboardBusy] = useState(false);
   const [leaderboardNotice, setLeaderboardNotice] = useState('');
+  const [squads, setSquads] = useState([]);
+  const [squadsBusy, setSquadsBusy] = useState(false);
+  const [squadName, setSquadName] = useState('');
+  const [squadDescription, setSquadDescription] = useState('');
+  const [squadNotice, setSquadNotice] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(() => new URLSearchParams(window.location.search).get('invite')?.toUpperCase() || '');
@@ -130,6 +135,19 @@ function App() {
   }, [session, currentPage]);
 
   useEffect(() => {
+    if (currentPage !== 'squads' || !session?.user || !supabase) return;
+    let active = true;
+    setSquadsBusy(true);
+    supabase.rpc('get_matrix_squads').then(({data,error}) => {
+      if (!active) return;
+      setSquads(data || []);
+      setSquadNotice(error ? (error.message || 'SQUAD DATA UNAVAILABLE.') : '');
+      setSquadsBusy(false);
+    });
+    return () => { active = false; };
+  }, [session, currentPage]);
+
+  useEffect(() => {
     if (!supabase) return;
     supabase.from('missions').select('id,title,summary,description,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
       .then(({ data }) => setMissions(data || []));
@@ -216,7 +234,7 @@ function App() {
   return <div className="shell">
     <header className="topbar">
       <a className="brand" href="/" onClick={e=>navigatePage(e,'home')}><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a>
-      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=rankings" onClick={e=>navigatePage(e,'rankings')}>RANKINGS</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
+      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=rankings" onClick={e=>navigatePage(e,'rankings')}>RANKINGS</a><a href="?page=squads" onClick={e=>navigatePage(e,'squads')}>SQUADS</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
       <div className="top-action">{session ? <button className="outline small" onClick={signOut}>SIGN OUT</button> : <a className="outline small" href="#access">ENTER NETWORK</a>}</div>
     </header>
 
@@ -281,6 +299,24 @@ function App() {
       <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
 
       </>}
+      {currentPage === 'squads' && <section className="standalone-page squads-page">
+        <div className="eyebrow">05 // SQUAD OPERATIONS</div>
+        <h2>GLOBAL<br/><em>SQUADS.</em></h2>
+        <p>Build alliances, join international teams and combine verified agent XP into squad standings. Cooperative missions will connect to squads in the next phase.</p>
+        {!session ? <div className="ranking-access"><b>AUTHENTICATION REQUIRED</b><p>Sign in to access Squad Operations.</p><button className="primary" onClick={()=>navigatePage(null,'profile')}>ENTER NETWORK ↗</button></div> : <>
+          <form className="squad-create" onSubmit={async e=>{e.preventDefault();setSquadNotice('CREATING SQUAD...');const {error}=await supabase.rpc('create_matrix_squad',{p_name:squadName,p_description:squadDescription});if(error){setSquadNotice(error.message);return;}setSquadName('');setSquadDescription('');setSquadNotice('SQUAD CREATED. WELCOME, COMMANDER.');const {data}=await supabase.rpc('get_matrix_squads');setSquads(data||[]);}}>
+            <div className="squad-form-title">ESTABLISH NEW SQUAD</div>
+            <input value={squadName} onChange={e=>setSquadName(e.target.value)} minLength="3" maxLength="40" placeholder="Squad name (3–40 characters)" required/>
+            <textarea value={squadDescription} onChange={e=>setSquadDescription(e.target.value)} maxLength="240" placeholder="Mission focus / squad description (optional)"/>
+            <button className="primary" type="submit">CREATE SQUAD ↗</button>
+          </form>
+          <div className="squad-board-head"><span>GLOBAL SQUAD STANDINGS</span><span>XP / AGENTS</span></div>
+          {squadsBusy ? <div className="ranking-empty">SCANNING ACTIVE SQUADS...</div> : squads.length ? squads.map((s,i)=><div className="squad-row" key={s.squad_id}>
+            <span className="rank-position">#{i+1}</span><div className="ranking-agent"><b>{s.squad_name}</b><small>{s.member_count} AGENTS // {s.is_leader?'SQUAD LEADER':s.is_member?'MEMBER':'OPEN RECRUITMENT'}</small>{s.squad_description&&<small>{s.squad_description}</small>}</div><div className="squad-score"><b>{Number(s.squad_xp||0).toLocaleString()} XP</b>{!s.is_member&&<button className="outline small" onClick={async()=>{const {error}=await supabase.rpc('join_matrix_squad',{p_squad_id:s.squad_id});setSquadNotice(error?error.message:'SQUAD JOINED.');const {data}=await supabase.rpc('get_matrix_squads');setSquads(data||[]);}}>JOIN</button>}</div>
+          </div>) : <div className="ranking-empty">NO ACTIVE SQUADS YET. ESTABLISH THE FIRST SQUAD.</div>}
+          {squadNotice&&<p className="ranking-notice">{squadNotice}</p>}
+        </>}
+      </section>}
       {currentPage === 'shadow' && <section className="standalone-page shadow-page"><div className="eyebrow">04 // ENCRYPTED COMMUNITY</div><h2>SHADOW<br/><em>NETWORK.</em></h2><p>Squads, alliances and codename-based collaboration are being prepared for deployment.</p><div className="shadow-status">NETWORK NODE // COMING ONLINE</div></section>}
       {currentPage === 'profile' && <>
       <section id="access" className="access-section">
