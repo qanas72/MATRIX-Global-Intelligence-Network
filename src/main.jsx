@@ -27,6 +27,23 @@ function App() {
   const [answer, setAnswer] = useState('');
   const [missionBusy, setMissionBusy] = useState(false);
   const [missionNotice, setMissionNotice] = useState('');
+  const [currentPage, setCurrentPage] = useState(() => new URLSearchParams(window.location.search).get('page') || 'home');
+  function navigatePage(event, page) {
+    if (event) event.preventDefault();
+    const next = page || 'home';
+    const url = new URL(window.location.href);
+    if (next === 'home') url.searchParams.delete('page');
+    else url.searchParams.set('page', next);
+    url.hash = '';
+    window.history.pushState({}, '', url);
+    setCurrentPage(next);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+  useEffect(() => {
+    const syncPage = () => setCurrentPage(new URLSearchParams(window.location.search).get('page') || 'home');
+    window.addEventListener('popstate', syncPage);
+    return () => window.removeEventListener('popstate', syncPage);
+  }, []);
 
   useEffect(() => {
     if (!supabase) return;
@@ -97,7 +114,7 @@ function App() {
   }, []);
 
   async function openMission(mission) {
-    if (!session) { setNotice('Sign in to access mission operations.'); location.hash = '#access'; return; }
+    if (!session) { setNotice('Sign in to access mission operations.'); navigatePage(null, 'profile'); return; }
     setMissionBusy(true); setMissionNotice('Loading mission briefing...'); setSelectedMission(mission); setActiveStage(null); setAnswer('');
     const [stageResult, attemptResult] = await Promise.all([
       supabase.from('mission_stages').select('id,title,instructions,points_reward,stage_order')
@@ -176,19 +193,20 @@ function App() {
 
   return <div className="shell">
     <header className="topbar">
-      <a className="brand" href="#"><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a>
-      <nav><a href="#network">NETWORK</a><a href="#missions">MISSIONS</a><a href="#vault">VAULT</a></nav>
+      <a className="brand" href="/" onClick={e=>navigatePage(e,'home')}><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a>
+      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
       <div className="top-action">{session ? <button className="outline small" onClick={signOut}>SIGN OUT</button> : <a className="outline small" href="#access">ENTER NETWORK</a>}</div>
     </header>
 
     <main>
+      {currentPage === 'home' && <>
       <section className="hero">
         <div className="scanline"></div>
         <div className="hero-copy">
           <div className="eyebrow"><i></i> SECURE NETWORK // GLOBAL NODE 001</div>
           <h1>THE WORLD<br/><em>IS A CODE.</em></h1>
           <p className="lead">A global intelligence network built for minds that question everything. Decode signals. Complete missions. Rise through the ranks.</p>
-          <div className="hero-actions"><a className="primary" href="#access">INITIALIZE ACCESS <span>↗</span></a><a className="text-link" href="#network">EXPLORE THE NETWORK ↓</a></div>
+          <div className="hero-actions"><a className="primary" href="?page=profile" onClick={e=>navigatePage(e,'profile')}>INITIALIZE ACCESS <span>↗</span></a><a className="text-link" href="?page=arena" onClick={e=>navigatePage(e,'arena')}>EXPLORE THE ARENA ↗</a></div>
           <div className="hero-foot"><span>STATUS: <b>ONLINE</b></span><span>ENCRYPTION: <b>ACTIVE</b></span><span>PROTOCOL: <b>MX-01</b></span></div>
         </div>
         <div className="orb-wrap"><div className="orb"><div className="orb-core">M</div><span className="orbit orbit-a"></span><span className="orbit orbit-b"></span><span className="orbit orbit-c"></span><b className="orb-label label-a">SIGNAL DETECTED</b><b className="orb-label label-b">NODE // 001</b></div></div>
@@ -205,6 +223,8 @@ function App() {
         </div>
       </section>
 
+      </>}
+      {currentPage === 'arena' && <>
       <section id="missions" className="mission-section">
         <div className="section-head"><div><div className="eyebrow">02 // LIVE OPERATIONS</div><h2>YOUR FIRST<br/><em>ASSIGNMENT.</em></h2></div><p>Operations will appear here as they are published by network command.</p></div>
         <div className="mission-list">{missions.length ? missions.map((m,i)=><article className="mission" key={m.id}><span className="mission-index">0{i+1}</span><div className="mission-info"><h3>{m.title}</h3><p>{m.summary || 'Encrypted briefing available to authorized agents.'}</p></div><span className="difficulty">{m.difficulty || 'CLASSIFIED'}</span><button className="mission-start" onClick={()=>openMission(m)}>{session ? 'OPEN ↗' : 'SIGN IN ↗'}</button></article>) : <div className="empty-missions"><span className="pulse"></span><div><b>NO ACTIVE OPERATIONS</b><p>New missions are being prepared. Stand by, agent.</p></div><span className="classified">AWAITING DEPLOYMENT</span></div>}</div>
@@ -217,8 +237,13 @@ function App() {
         </div>}
       </section>
 
+      </>}
+      {currentPage === 'vault' && <>
       <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
 
+      </>}
+      {currentPage === 'shadow' && <section className="standalone-page shadow-page"><div className="eyebrow">04 // ENCRYPTED COMMUNITY</div><h2>SHADOW<br/><em>NETWORK.</em></h2><p>Squads, alliances and codename-based collaboration are being prepared for deployment.</p><div className="shadow-status">NETWORK NODE // COMING ONLINE</div></section>}
+      {currentPage === 'profile' && <>
       <section id="access" className="access-section">
         <div><div className="eyebrow">04 // IDENTITY PROTOCOL</div><h2>CLAIM YOUR<br/><em>CODENAME.</em></h2><p>Every agent starts with a clean record. Your identity inside MATRIX is defined by your actions.</p><div className="access-note"><span>◈</span> Your public profile uses a codename. Your email is never displayed publicly.</div></div>
         <div className="auth-panel">
@@ -238,8 +263,9 @@ function App() {
           <div className="panel-bottom">AUTH GATEWAY // SUPABASE SECURE IDENTITY</div>
         </div>
       </section>
+      </>}
     </main>
-    <footer><a className="brand" href="#"><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a><span>NO BORDERS. NO LIMITS. JUST SIGNAL.</span><span>© 2026 MATRIX NETWORK</span></footer>
+    <footer><a className="brand" href="/" onClick={e=>navigatePage(e,'home')}><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a><span>NO BORDERS. NO LIMITS. JUST SIGNAL.</span><span>© 2026 MATRIX NETWORK</span></footer>
   </div>;
 }
 
