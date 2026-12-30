@@ -9,3 +9,19 @@
 .stage-count{font:8px 'DM Mono';letter-spacing:1.4px;color:var(--green);margin-top:18px}
 
 .referral-panel{margin:24px 0 4px;padding:18px 14px;text-align:left;border:1px solid #334b34;background:linear-gradient(135deg,#0c180e,#080d09)}.referral-heading{font:8px 'DM Mono';letter-spacing:1.2px;color:var(--gold);text-align:center}.referral-code{margin:15px 0 12px;text-align:center;font:700 25px 'DM Mono';letter-spacing:3px;color:var(--green);overflow-wrap:anywhere}.referral-stats{display:flex;justify-content:space-around;gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:13px 0}.referral-stats span{font:7px 'DM Mono';letter-spacing:.5px;color:#819084;text-align:center}.referral-stats b{display:block;font-size:14px;color:var(--green);margin-top:7px}.referral-panel .primary{padding:13px 8px;font-size:9px}.referral-url{font:8px 'DM Mono';line-height:1.7;color:#7d8d80;overflow-wrap:anywhere;margin-top:12px}.referral-status{font:8px 'DM Mono';line-height:1.7;color:var(--gold);overflow-wrap:anywhere;margin:12px 0 0}
+
+/* Independent page navigation */
+html{scroll-behavior:auto}
+.standalone-page{min-height:calc(100vh - 150px);padding:110px 10%;border-top:1px solid var(--line);background:radial-gradient(ellipse at 75% 30%,#102116 0,transparent 42%),#050806}
+.standalone-page h2{font:900 clamp(58px,8vw,92px)/.9 'Barlow Condensed';margin:24px 0;color:#e8eee9}
+.standalone-page h2 em{font-style:normal;color:var(--green)}
+.standalone-page p{max-width:520px;color:#9aa79d;font-size:13px;line-height:2}
+.shadow-status{display:inline-block;margin-top:28px;border:1px solid #344a36;padding:15px 18px;color:var(--gold);font:9px 'DM Mono';letter-spacing:1.3px}
+@media(max-width:800px){
+  .topbar{position:sticky;top:0}
+  .topbar nav{display:flex;position:fixed;z-index:20;left:0;right:0;bottom:0;height:58px;align-items:center;justify-content:space-around;gap:4px;padding:0 5px;background:#070d09f5;border-top:1px solid #334b34;backdrop-filter:blur(14px)}
+  .topbar nav a{font:8px 'DM Mono';letter-spacing:.5px;padding:12px 5px;color:#a8b5aa}
+  .topbar nav a:focus,.topbar nav a:hover{color:var(--green)}
+  body{padding-bottom:58px}
+  .standalone-page{min-height:calc(100vh - 125px);padding:85px 7%}
+}
