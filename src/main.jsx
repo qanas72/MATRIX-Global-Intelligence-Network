@@ -11,6 +11,9 @@ function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const [agentStats, setAgentStats] = useState(null);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboardBusy, setLeaderboardBusy] = useState(false);
+  const [leaderboardNotice, setLeaderboardNotice] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(() => new URLSearchParams(window.location.search).get('invite')?.toUpperCase() || '');
@@ -108,6 +111,25 @@ function App() {
   }, [session]);
 
   useEffect(() => {
+    if (currentPage !== 'rankings') return;
+    if (!supabase || !session?.user) {
+      setLeaderboard([]);
+      setLeaderboardNotice('SIGN IN TO VIEW THE GLOBAL AGENT RANKINGS.');
+      return;
+    }
+    let active = true;
+    setLeaderboardBusy(true);
+    setLeaderboardNotice('');
+    supabase.rpc('get_matrix_global_leaderboard').then(({ data, error }) => {
+      if (!active) return;
+      setLeaderboard(data || []);
+      setLeaderboardNotice(error ? (error.message || 'RANKING DATA UNAVAILABLE.') : '');
+      setLeaderboardBusy(false);
+    });
+    return () => { active = false; };
+  }, [session, currentPage]);
+
+  useEffect(() => {
     if (!supabase) return;
     supabase.from('missions').select('id,title,summary,description,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
       .then(({ data }) => setMissions(data || []));
@@ -194,7 +216,7 @@ function App() {
   return <div className="shell">
     <header className="topbar">
       <a className="brand" href="/" onClick={e=>navigatePage(e,'home')}><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a>
-      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
+      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=rankings" onClick={e=>navigatePage(e,'rankings')}>RANKINGS</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
       <div className="top-action">{session ? <button className="outline small" onClick={signOut}>SIGN OUT</button> : <a className="outline small" href="#access">ENTER NETWORK</a>}</div>
     </header>
 
@@ -238,6 +260,23 @@ function App() {
       </section>
 
       </>}
+      {currentPage === 'rankings' && <section className="standalone-page rankings-page">
+        <div className="eyebrow">04 // GLOBAL RECOGNITION</div>
+        <h2>GLOBAL<br/><em>RANKINGS.</em></h2>
+        <p>Worldwide agent standings are calculated from verified XP in the MATRIX point ledger. Your own position remains visible even when you are outside the top 100.</p>
+        {!session ? <div className="ranking-access"><b>AUTHENTICATION REQUIRED</b><p>Sign in to access the global leaderboard.</p><button className="primary" onClick={()=>navigatePage(null,'profile')}>ENTER NETWORK ↗</button></div> :
+          <div className="leaderboard-panel">
+            <div className="leaderboard-head"><span>POSITION / AGENT</span><span>VERIFIED XP</span></div>
+            {leaderboardBusy ? <div className="ranking-empty">DECRYPTING GLOBAL STANDINGS...</div> :
+              leaderboard.length ? leaderboard.map(agent=><div className={'ranking-row ' + (agent.is_me ? 'is-me' : '')} key={String(agent.global_position) + '-' + agent.codename}>
+                <span className="rank-position">#{agent.global_position}</span>
+                <div className="ranking-agent"><b>{agent.codename}</b><small>{agent.country_code || 'GLOBAL'} // {agent.rank_title}</small></div>
+                <span className="ranking-xp">{Number(agent.total_xp || 0).toLocaleString()} XP</span>
+                {agent.is_me && <span className="you-tag">YOU</span>}
+              </div>) : <div className="ranking-empty">NO AGENT RECORDS AVAILABLE YET.</div>}
+            {leaderboardNotice && <p className="ranking-notice">{leaderboardNotice}</p>}
+          </div>}
+      </section>}
       {currentPage === 'vault' && <>
       <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
 
