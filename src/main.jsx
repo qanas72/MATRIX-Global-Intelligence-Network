@@ -19,6 +19,10 @@ function App() {
   const [squadName, setSquadName] = useState('');
   const [squadDescription, setSquadDescription] = useState('');
   const [squadNotice, setSquadNotice] = useState('');
+  const [squadOperations, setSquadOperations] = useState([]);
+  const [squadMissionOptions, setSquadMissionOptions] = useState([]);
+  const [squadMissionId, setSquadMissionId] = useState('');
+  const [squadRequiredAgents, setSquadRequiredAgents] = useState(2);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(() => new URLSearchParams(window.location.search).get('invite')?.toUpperCase() || '');
@@ -138,10 +142,17 @@ function App() {
     if (currentPage !== 'squads' || !session?.user || !supabase) return;
     let active = true;
     setSquadsBusy(true);
-    supabase.rpc('get_matrix_squads').then(({data,error}) => {
+    Promise.all([
+      supabase.rpc('get_matrix_squads'),
+      supabase.rpc('get_my_squad_operations'),
+      supabase.from('missions').select('id,title,summary,difficulty,points_reward').eq('status','published').order('created_at',{ascending:false}).limit(30)
+    ]).then(([squadResult, operationResult, missionResult]) => {
       if (!active) return;
-      setSquads(data || []);
-      setSquadNotice(error ? (error.message || 'SQUAD DATA UNAVAILABLE.') : '');
+      setSquads(squadResult.data || []);
+      setSquadOperations(operationResult.data || []);
+      setSquadMissionOptions(missionResult.data || []);
+      setSquadNotice(squadResult.error || operationResult.error || missionResult.error
+        ? (squadResult.error || operationResult.error || missionResult.error).message : '');
       setSquadsBusy(false);
     });
     return () => { active = false; };
@@ -302,17 +313,34 @@ function App() {
       {currentPage === 'squads' && <section className="standalone-page squads-page">
         <div className="eyebrow">05 // SQUAD OPERATIONS</div>
         <h2>GLOBAL<br/><em>SQUADS.</em></h2>
-        <p>Build alliances, join international teams and combine verified agent XP into squad standings. Cooperative missions will connect to squads in the next phase.</p>
+        <p>Build alliances, join international teams and combine verified agent XP. Squad operations turn individual mission completions into shared team progress and bonus Squad XP.</p>
         {!session ? <div className="ranking-access"><b>AUTHENTICATION REQUIRED</b><p>Sign in to access Squad Operations.</p><button className="primary" onClick={()=>navigatePage(null,'profile')}>ENTER NETWORK ↗</button></div> : <>
-          <form className="squad-create" onSubmit={async e=>{e.preventDefault();setSquadNotice('CREATING SQUAD...');const {error}=await supabase.rpc('create_matrix_squad',{p_name:squadName,p_description:squadDescription});if(error){setSquadNotice(error.message);return;}setSquadName('');setSquadDescription('');setSquadNotice('SQUAD CREATED. WELCOME, COMMANDER.');const {data}=await supabase.rpc('get_matrix_squads');setSquads(data||[]);}}>
+          <form className="squad-create" onSubmit={async e=>{e.preventDefault();setSquadNotice('CREATING SQUAD...');const {error}=await supabase.rpc('create_matrix_squad',{p_name:squadName,p_description:squadDescription});if(error){setSquadNotice(error.message);return;}setSquadName('');setSquadDescription('');setSquadNotice('SQUAD CREATED. WELCOME, COMMANDER.');const [{data},{data:ops}]=await Promise.all([supabase.rpc('get_matrix_squads'),supabase.rpc('get_my_squad_operations')]);setSquads(data||[]);setSquadOperations(ops||[]);}}>
             <div className="squad-form-title">ESTABLISH NEW SQUAD</div>
             <input value={squadName} onChange={e=>setSquadName(e.target.value)} minLength="3" maxLength="40" placeholder="Squad name (3–40 characters)" required/>
             <textarea value={squadDescription} onChange={e=>setSquadDescription(e.target.value)} maxLength="240" placeholder="Mission focus / squad description (optional)"/>
             <button className="primary" type="submit">CREATE SQUAD ↗</button>
           </form>
+          {squads.some(s=>s.is_leader) && <form className="squad-create squad-operation-create" onSubmit={async e=>{e.preventDefault();setSquadNotice('LAUNCHING COOPERATIVE OPERATION...');const {error}=await supabase.rpc('launch_squad_operation',{p_mission_id:squadMissionId,p_required_agents:Number(squadRequiredAgents)});if(error){setSquadNotice(error.message);return;}setSquadNotice('COOPERATIVE OPERATION LAUNCHED. SQUAD MEMBERS CAN NOW CONTRIBUTE.');const {data}=await supabase.rpc('get_my_squad_operations');setSquadOperations(data||[]);}}>
+            <div className="squad-form-title">LAUNCH COOPERATIVE OPERATION // LEADER ACCESS</div>
+            <select value={squadMissionId} onChange={e=>setSquadMissionId(e.target.value)} required>
+              <option value="">SELECT A PUBLISHED ARENA MISSION</option>
+              {squadMissionOptions.map(m=><option key={m.id} value={m.id}>{m.title} — {m.difficulty} // {Number(m.points_reward||0)} XP</option>)}
+            </select>
+            <label>AGENTS REQUIRED TO COMPLETE</label>
+            <input type="number" min="2" max="100" value={squadRequiredAgents} onChange={e=>setSquadRequiredAgents(e.target.value)} required/>
+            <button className="primary" type="submit" disabled={!squadMissionId}>DEPLOY TEAM OPERATION ↗</button>
+            <small className="squad-help">Each required agent must independently complete the selected Arena mission. The system verifies completions and awards Squad XP once the target is reached.</small>
+          </form>}
+          <div className="squad-board-head"><span>ACTIVE & RECENT COOPERATIVE OPERATIONS</span><span>TEAM PROGRESS</span></div>
+          {squadOperations.length ? squadOperations.map(op=><div className="squad-operation-row" key={op.operation_id}>
+            <div className="operation-meta"><span className="eyebrow">{op.squad_name} // {op.status.toUpperCase()}</span><b>{op.mission_title}</b><small>{op.mission_summary || op.difficulty || 'ARENA MISSION'}</small></div>
+            <div className="operation-progress"><b>{Number(op.contributed_agents||0)} / {op.required_agents} AGENTS</b><span className="operation-track"><i style={{width:Math.min(100,Number(op.contributed_agents||0)/Math.max(1,op.required_agents)*100)+'%'}}/></span><small>REWARD // {Number(op.reward_xp||0).toLocaleString()} SQUAD XP</small></div>
+            {op.status==='active' && <button className="outline small" onClick={()=>navigatePage(null,'arena')}>ENTER ARENA ↗</button>}
+          </div>) : <div className="ranking-empty">NO COOPERATIVE OPERATIONS ASSIGNED TO YOUR SQUAD YET.</div>}
           <div className="squad-board-head"><span>GLOBAL SQUAD STANDINGS</span><span>XP / AGENTS</span></div>
           {squadsBusy ? <div className="ranking-empty">SCANNING ACTIVE SQUADS...</div> : squads.length ? squads.map((s,i)=><div className="squad-row" key={s.squad_id}>
-            <span className="rank-position">#{i+1}</span><div className="ranking-agent"><b>{s.squad_name}</b><small>{s.member_count} AGENTS // {s.is_leader?'SQUAD LEADER':s.is_member?'MEMBER':'OPEN RECRUITMENT'}</small>{s.squad_description&&<small>{s.squad_description}</small>}</div><div className="squad-score"><b>{Number(s.squad_xp||0).toLocaleString()} XP</b>{!s.is_member&&<button className="outline small" onClick={async()=>{const {error}=await supabase.rpc('join_matrix_squad',{p_squad_id:s.squad_id});setSquadNotice(error?error.message:'SQUAD JOINED.');const {data}=await supabase.rpc('get_matrix_squads');setSquads(data||[]);}}>JOIN</button>}</div>
+            <span className="rank-position">#{i+1}</span><div className="ranking-agent"><b>{s.squad_name}</b><small>{s.member_count} AGENTS // {s.is_leader?'SQUAD LEADER':s.is_member?'MEMBER':'OPEN RECRUITMENT'}</small>{s.squad_description&&<small>{s.squad_description}</small>}</div><div className="squad-score"><b>{Number(s.squad_xp||0).toLocaleString()} XP</b>{!s.is_member&&<button className="outline small" onClick={async()=>{const {error}=await supabase.rpc('join_matrix_squad',{p_squad_id:s.squad_id});setSquadNotice(error?error.message:'SQUAD JOINED.');const [{data},{data:ops}]=await Promise.all([supabase.rpc('get_matrix_squads'),supabase.rpc('get_my_squad_operations')]);setSquads(data||[]);setSquadOperations(ops||[]);}}>JOIN</button>}</div>
           </div>) : <div className="ranking-empty">NO ACTIVE SQUADS YET. ESTABLISH THE FIRST SQUAD.</div>}
           {squadNotice&&<p className="ranking-notice">{squadNotice}</p>}
         </>}
