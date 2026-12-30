@@ -7,3 +7,5 @@
 .rank-next{font:8px 'DM Mono';letter-spacing:1px;color:var(--gold);margin:-12px 0 22px!important}
 
 .stage-count{font:8px 'DM Mono';letter-spacing:1.4px;color:var(--green);margin-top:18px}
+
+.referral-panel{margin:24px 0 4px;padding:18px 14px;text-align:left;border:1px solid #334b34;background:linear-gradient(135deg,#0c180e,#080d09)}.referral-heading{font:8px 'DM Mono';letter-spacing:1.2px;color:var(--gold);text-align:center}.referral-code{margin:15px 0 12px;text-align:center;font:700 25px 'DM Mono';letter-spacing:3px;color:var(--green);overflow-wrap:anywhere}.referral-stats{display:flex;justify-content:space-around;gap:8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:13px 0}.referral-stats span{font:7px 'DM Mono';letter-spacing:.5px;color:#819084;text-align:center}.referral-stats b{display:block;font-size:14px;color:var(--green);margin-top:7px}.referral-panel .primary{padding:13px 8px;font-size:9px}.referral-url{font:8px 'DM Mono';line-height:1.7;color:#7d8d80;overflow-wrap:anywhere;margin-top:12px}.referral-status{font:8px 'DM Mono';line-height:1.7;color:var(--gold);overflow-wrap:anywhere;margin:12px 0 0}
