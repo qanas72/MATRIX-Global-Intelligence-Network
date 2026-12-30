@@ -52,6 +52,22 @@
 <div id="rewardCatalogList"></div>
 </div>
 <div class="card" id="rewardClaims"><h2>REWARD CLAIM REVIEW</h2><p class="muted">Approve or reject requests. Mark EMPC and NFT claims as paid only after entering the actual transaction hash or fulfillment reference.</p><div id="rewardClaimsList" class="status">Loading reward requests...</div></div>
+<div class="card" id="vaultControl"><h2>CLASSIFIED VAULT CONTROL</h2>
+<p class="muted">Publish secure archive files. Members only receive document contents after meeting the XP and rank clearance or receiving a direct grant.</p>
+<form id="vaultForm">
+<label>FILE SLUG // LOWERCASE / HYPHENS</label><input id="vaultSlug" maxlength="90" required placeholder="e.g. operation-black-signal">
+<label>DOCUMENT TITLE</label><input id="vaultTitle" maxlength="120" required placeholder="Classified file title">
+<label>PUBLIC SUMMARY</label><textarea id="vaultSummary" maxlength="500" placeholder="Short description visible even while locked"></textarea>
+<label>CLASSIFIED DOCUMENT // MARKDOWN TEXT</label><textarea id="vaultContent" maxlength="50000" required placeholder="Write the full document content here. Locked members will not receive this text." style="min-height:220px"></textarea>
+<div class="grid">
+<div><label>MINIMUM RANK</label><select id="vaultRank"><option value="">Any rank</option><option value="recruit">Recruit</option><option value="operative">Operative</option><option value="specialist">Specialist</option><option value="strategist">Strategist</option><option value="architect">Architect</option><option value="matrix_master">Matrix Master</option></select></div>
+<div><label>REQUIRED XP</label><input id="vaultXP" type="number" min="0" value="0" required></div>
+<div><label>INITIAL STATUS</label><select id="vaultStatus"><option value="draft">Draft</option><option value="published">Published</option></select></div>
+</div>
+<button class="btn" id="saveVaultBtn">SAVE VAULT FILE</button>
+</form>
+<div id="vaultMsg" class="status">Vault archive is administrator-controlled.</div><div id="vaultList"></div>
+</div>
 </section></main>
 <script>
 (() => {
@@ -69,6 +85,7 @@
    await loadMissions();
    await loadStaff();
    await loadRewards();
+   await loadVault();
  }
  async function loadMissions(){
    const {data,error}=await sb.from('missions').select('id,slug,title,summary,difficulty,points_reward,status,created_at').order('created_at',{ascending:false});
@@ -166,6 +183,31 @@
  });
  $('rewardType').addEventListener('change',()=>{$('rewardAmount').disabled=$('rewardType').value!=='empc';if($('rewardType').value!=='empc')$('rewardAmount').value='';});
  $('rewardType').dispatchEvent(new Event('change'));
+ async function loadVault(){
+   const {data,error}=await sb.rpc('admin_list_matrix_vault_items');
+   if(error){say('vaultMsg','Could not load vault files: '+error.message,true);return;}
+   const rows=Array.isArray(data)?data:[];
+   $('vaultList').innerHTML=rows.map(v=>'<div class="mission"><div class="row"><div><b>'+esc(v.title)+'</b> <span class="pill">'+esc(v.status.toUpperCase())+'</span><div class="muted">'+esc(v.slug)+' · '+esc(v.minimum_rank_code||'ANY RANK')+' · '+Number(v.required_points||0)+' XP</div></div><button class="btn secondary" data-vault-id="'+esc(v.id)+'" data-vault-status="'+esc(v.status)+'">'+(v.status==='published'?'UNPUBLISH':'PUBLISH')+'</button></div><div class="muted">'+esc(v.summary||'No summary')+'</div></div>').join('')||'<p class="muted">No classified files created yet.</p>';
+   $('vaultList').querySelectorAll('[data-vault-id]').forEach(b=>b.addEventListener('click',async()=>{
+     b.disabled=true;const next=b.dataset.vaultStatus==='published'?'draft':'published';
+     const {error}=await sb.rpc('admin_set_matrix_vault_status',{p_item_id:b.dataset.vaultId,p_status:next});
+     if(error)say('vaultMsg',error.message,true);else say('vaultMsg','Vault file status updated: '+next.toUpperCase()+'.');
+     await loadVault();
+   }));
+ }
+ $('vaultForm').addEventListener('submit',async e=>{
+   e.preventDefault();$('saveVaultBtn').disabled=true;
+   const {error}=await sb.rpc('admin_create_matrix_vault_item',{
+     p_slug:$('vaultSlug').value.trim().toLowerCase(),p_title:$('vaultTitle').value.trim(),
+     p_summary:$('vaultSummary').value.trim()||null,p_content_markdown:$('vaultContent').value,
+     p_minimum_rank_code:$('vaultRank').value||null,p_required_points:Number($('vaultXP').value||0),
+     p_status:$('vaultStatus').value
+   });
+   $('saveVaultBtn').disabled=false;
+   if(error){say('vaultMsg',error.message,true);return;}
+   $('vaultForm').reset();$('vaultXP').value=0;$('vaultStatus').value='draft';
+   say('vaultMsg','Classified file saved. It will appear in the member Vault when published.');await loadVault();
+ });
  function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;say('loginMsg','Verifying administrator credentials...');const {data,error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('loginBtn').disabled=false;if(error){say('loginMsg',error.message,true);return;}await enter(data.session);});
  $('logout').addEventListener('click',async()=>{await sb.auth.signOut();});
