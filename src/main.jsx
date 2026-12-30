@@ -1,0 +1,104 @@
+import React, { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createClient } from '@supabase/supabase-js';
+import './style.css';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+
+function App() {
+  const [session, setSession] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authMode, setAuthMode] = useState('signin');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [missions, setMissions] = useState([]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !session?.user) { setProfile(null); return; }
+    supabase.from('profiles').select('codename, display_name, agent_code, rank_id, points_balance').eq('id', session.user.id).maybeSingle()
+      .then(({ data }) => setProfile(data));
+  }, [session]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.from('missions').select('id,title,summary,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
+      .then(({ data }) => setMissions(data || []));
+  }, []);
+
+  async function authenticate(e) {
+    e.preventDefault();
+    if (!supabase) { setNotice('Supabase configuration is missing. Add the environment variables first.'); return; }
+    setBusy(true); setNotice('');
+    const action = authMode === 'signin'
+      ? supabase.auth.signInWithPassword({ email, password })
+      : supabase.auth.signUp({ email, password });
+    const { error } = await action;
+    setNotice(error ? error.message : authMode === 'signup' ? 'Account request received. Check your email if confirmation is enabled.' : 'Access granted.');
+    setBusy(false);
+  }
+
+  async function signOut() { await supabase?.auth.signOut(); setNotice('Session ended.'); }
+
+  return <div className="shell">
+    <header className="topbar">
+      <a className="brand" href="#"><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a>
+      <nav><a href="#network">NETWORK</a><a href="#missions">MISSIONS</a><a href="#vault">VAULT</a></nav>
+      <div className="top-action">{session ? <button className="outline small" onClick={signOut}>SIGN OUT</button> : <a className="outline small" href="#access">ENTER NETWORK</a>}</div>
+    </header>
+
+    <main>
+      <section className="hero">
+        <div className="scanline"></div>
+        <div className="hero-copy">
+          <div className="eyebrow"><i></i> SECURE NETWORK // GLOBAL NODE 001</div>
+          <h1>THE WORLD<br/><em>IS A CODE.</em></h1>
+          <p className="lead">A global intelligence network built for minds that question everything. Decode signals. Complete missions. Rise through the ranks.</p>
+          <div className="hero-actions"><a className="primary" href="#access">INITIALIZE ACCESS <span>↗</span></a><a className="text-link" href="#network">EXPLORE THE NETWORK ↓</a></div>
+          <div className="hero-foot"><span>STATUS: <b>ONLINE</b></span><span>ENCRYPTION: <b>ACTIVE</b></span><span>PROTOCOL: <b>MX-01</b></span></div>
+        </div>
+        <div className="orb-wrap"><div className="orb"><div className="orb-core">M</div><span className="orbit orbit-a"></span><span className="orbit orbit-b"></span><span className="orbit orbit-c"></span><b className="orb-label label-a">SIGNAL DETECTED</b><b className="orb-label label-b">NODE // 001</b></div></div>
+      </section>
+
+      <section className="ticker"><span>◈ THE NETWORK IS WAITING</span><span>NO IDENTITY IS GIVEN</span><span>EVERY SIGNAL HAS A SOURCE</span><span>YOUR NEXT MOVE MATTERS</span></section>
+
+      <section id="network" className="section">
+        <div className="section-head"><div><div className="eyebrow">01 // CORE ARCHITECTURE</div><h2>THREE PATHS.<br/><em>ONE NETWORK.</em></h2></div><p>Choose your entry point. Every action leaves a trace. Every solved challenge moves you closer to the truth.</p></div>
+        <div className="modules">
+          <article className="module"><div className="module-no">01 / ARENA</div><div className="module-icon">⌘</div><h3>THE ARENA</h3><p>Enter intelligence missions, crack layered puzzles and earn points through skill—not luck.</p><div className="module-bottom"><span>MISSIONS / RANKS / POINTS</span><b>↗</b></div></article>
+          <article className="module featured"><div className="module-no">02 / VAULT</div><div className="module-icon gold">◇</div><h3>THE VAULT</h3><p>Restricted knowledge, rare rewards and hidden layers. Access is earned, never handed out.</p><div className="module-bottom"><span>ACCESS / REWARDS / SECRETS</span><b>↗</b></div></article>
+          <article className="module"><div className="module-no">03 / SHADOW NETWORK</div><div className="module-icon">◉</div><h3>SHADOW NETWORK</h3><p>Connect through codenames, form squads and collaborate without exposing your identity.</p><div className="module-bottom"><span>SQUADS / ALLIANCES / INTEL</span><b>↗</b></div></article>
+        </div>
+      </section>
+
+      <section id="missions" className="mission-section">
+        <div className="section-head"><div><div className="eyebrow">02 // LIVE OPERATIONS</div><h2>YOUR FIRST<br/><em>ASSIGNMENT.</em></h2></div><p>Operations will appear here as they are published by network command.</p></div>
+        <div className="mission-list">{missions.length ? missions.map((m,i)=><article className="mission" key={m.id}><span className="mission-index">0{i+1}</span><div><h3>{m.title}</h3><p>{m.summary || 'Encrypted briefing available to authorized agents.'}</p></div><span className="difficulty">{m.difficulty || 'CLASSIFIED'}</span><b className="mission-arrow">↗</b></article>) : <div className="empty-missions"><span className="pulse"></span><div><b>NO ACTIVE OPERATIONS</b><p>New missions are being prepared. Stand by, agent.</p></div><span className="classified">AWAITING DEPLOYMENT</span></div>}</div>
+      </section>
+
+      <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
+
+      <section id="access" className="access-section">
+        <div><div className="eyebrow">04 // IDENTITY PROTOCOL</div><h2>CLAIM YOUR<br/><em>CODENAME.</em></h2><p>Every agent starts with a clean record. Your identity inside MATRIX is defined by your actions.</p><div className="access-note"><span>◈</span> Your public profile uses a codename. Your email is never displayed publicly.</div></div>
+        <div className="auth-panel">
+          <div className="panel-top"><span>NETWORK AUTHENTICATION</span><span className="live-dot">● SECURE</span></div>
+          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>RECRUIT</b></span><span>POINTS <b>0 XP</b></span></div><button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/><button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
+          <div className="panel-bottom">AUTH GATEWAY // SUPABASE SECURE IDENTITY</div>
+        </div>
+      </section>
+    </main>
+    <footer><a className="brand" href="#"><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a><span>NO BORDERS. NO LIMITS. JUST SIGNAL.</span><span>© 2026 MATRIX NETWORK</span></footer>
+  </div>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);
