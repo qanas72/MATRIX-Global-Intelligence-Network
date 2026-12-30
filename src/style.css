@@ -25,3 +25,25 @@ html{scroll-behavior:auto}
   body{padding-bottom:58px}
   .standalone-page{min-height:calc(100vh - 125px);padding:85px 7%}
 }
+
+
+/* Global agent rankings */
+.rankings-page{background:radial-gradient(ellipse at 75% 20%,#14251a 0,transparent 42%),#050806}
+.leaderboard-panel{max-width:820px;margin-top:42px;border:1px solid #344a36;background:#080e0a}
+.leaderboard-head,.ranking-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:16px;padding:16px 20px}
+.leaderboard-head{font:8px 'DM Mono';letter-spacing:1.2px;color:#849187;border-bottom:1px solid var(--line)}
+.ranking-row{position:relative;grid-template-columns:42px minmax(0,1fr) auto;border-bottom:1px solid #1b2a1e;min-height:70px}
+.ranking-row:last-of-type{border-bottom:0}
+.ranking-row.is-me{background:#9bff4c0d;box-shadow:inset 2px 0 var(--green)}
+.rank-position{font:700 18px 'Barlow Condensed';color:var(--gold)}
+.ranking-agent{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ranking-agent b{font:600 15px 'Barlow Condensed';letter-spacing:.7px;color:#e5eee7;overflow-wrap:anywhere}
+.ranking-agent small{font:8px 'DM Mono';letter-spacing:.7px;color:#829087}
+.ranking-xp{font:10px 'DM Mono';color:var(--green);white-space:nowrap}
+.you-tag{position:absolute;right:20px;top:5px;font:7px 'DM Mono';letter-spacing:1px;color:var(--gold)}
+.ranking-empty,.ranking-access{padding:28px 20px;color:#a1afa3;font:10px 'DM Mono';line-height:1.8}
+.ranking-access{max-width:430px;margin-top:32px;border:1px solid #344a36;background:#09110b}
+.ranking-access b{color:var(--gold);letter-spacing:1px}
+.ranking-access .primary{margin-top:12px}
+.ranking-notice{padding:12px 20px;color:var(--gold);font:9px 'DM Mono';overflow-wrap:anywhere}
+@media(max-width:800px){.topbar nav a{font-size:7px;letter-spacing:0;padding-left:3px;padding-right:3px}.ranking-row{padding:15px 12px;grid-template-columns:32px minmax(0,1fr) auto;gap:9px}.ranking-xp{font-size:8px}.leaderboard-head{padding:14px 12px;font-size:7px}.you-tag{right:12px}}
