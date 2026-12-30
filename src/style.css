@@ -5,3 +5,5 @@
 .mission-description{font-size:12px!important;line-height:1.9;color:#aab7ac!important;border-left:2px solid var(--gold);padding:12px 16px;background:#c6a45b0b;margin:14px 0 20px!important}
 
 .rank-next{font:8px 'DM Mono';letter-spacing:1px;color:var(--gold);margin:-12px 0 22px!important}
+
+.stage-count{font:8px 'DM Mono';letter-spacing:1.4px;color:var(--green);margin-top:18px}
