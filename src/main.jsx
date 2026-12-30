@@ -26,6 +26,7 @@ function App() {
   const [rewardsCatalog, setRewardsCatalog] = useState([]);
   const [myRewardClaims, setMyRewardClaims] = useState([]);
   const [empcLedger, setEmpcLedger] = useState([]);
+  const [rewardSummary, setRewardSummary] = useState(null);
   const [myBadges, setMyBadges] = useState([]);
   const [rewardWallet, setRewardWallet] = useState('');
   const [rewardBusy, setRewardBusy] = useState(false);
@@ -172,14 +173,15 @@ function App() {
     Promise.all([
       supabase.from('matrix_rewards_catalog').select('id,reward_type,title,description,amount_base_units,required_points,max_supply,status').eq('status','active').order('created_at',{ascending:false}),
       supabase.from('reward_claims').select('id,reward_type,amount_base_units,status,destination_wallet,payout_reference,created_at,reward_id').order('created_at',{ascending:false}).limit(30),
-      supabase.from('empc_ledger').select('amount_base_units,status,transaction_type,created_at').order('created_at',{ascending:false}).limit(100),
+      supabase.rpc('get_my_matrix_reward_summary'),
       supabase.from('user_badges').select('badge_code,awarded_at').order('awarded_at',{ascending:false})
-    ]).then(([catalog,claims,ledger,badges])=>{
+    ]).then(([catalog,claims,summary,badges])=>{
       if(!active)return;
-      const error=catalog.error||claims.error||ledger.error||badges.error;
+      const error=catalog.error||claims.error||summary.error||badges.error;
       setRewardsCatalog(catalog.data||[]);
       setMyRewardClaims(claims.data||[]);
-      setEmpcLedger(ledger.data||[]);
+      setRewardSummary(summary.data?.[0] || null);
+      setEmpcLedger([]);
       setMyBadges(badges.data||[]);
       setRewardNotice(error?error.message:'');
       setRewardBusy(false);
@@ -341,14 +343,14 @@ function App() {
         <p>Verified mission rewards, exclusive NFT passports, prizes and VIP privileges. Every request is recorded and reviewed. A ledger entry is an internal record — it is not an on-chain transfer.</p>
         {!session ? <div className="ranking-access"><b>AUTHENTICATION REQUIRED</b><p>Sign in to view your reward ledger and available benefits.</p><button className="primary" onClick={()=>navigatePage(null,'profile')}>ENTER NETWORK ↗</button></div> : <>
           <div className="reward-ledger-grid">
-            <div className="reward-ledger-card"><span>EMPC // PENDING REVIEW</span><b>{(empcLedger.filter(x=>x.status==='pending').reduce((n,x)=>n+Number(x.amount_base_units||0),0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • 9 DECIMALS</small></div>
-            <div className="reward-ledger-card"><span>EMPC // CONFIRMED RECORDS</span><b>{(empcLedger.filter(x=>x.status==='confirmed').reduce((n,x)=>n+Number(x.amount_base_units||0),0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • LEDGER TOTAL</small></div>
+            <div className="reward-ledger-card"><span>EMPC // PENDING REVIEW</span><b>{(Number(rewardSummary?.pending_empc_base_units||0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • 9 DECIMALS</small></div>
+            <div className="reward-ledger-card"><span>EMPC // CONFIRMED RECORDS</span><b>{(Number(rewardSummary?.confirmed_empc_base_units||0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • LEDGER TOTAL</small></div>
             <div className="reward-ledger-card"><span>COLLECTED INSIGNIA</span><b>{myBadges.length}</b><small>BADGES / PASSPORT MARKS</small></div>
           </div>
           <div className="squad-board-head"><span>AVAILABLE EMPIRE REWARDS</span><span>REQUEST ACCESS</span></div>
           {rewardBusy ? <div className="ranking-empty">VERIFYING REWARD RECORDS...</div> : rewardsCatalog.length ? rewardsCatalog.map(reward=><div className="reward-card" key={reward.id}>
             <div className="reward-card-main"><span className="eyebrow">{reward.reward_type.toUpperCase()} // MATRIX BENEFIT</span><b>{reward.title}</b><p>{reward.description||'An exclusive benefit for verified MATRIX agents.'}</p><small>{reward.reward_type==='empc' ? (Number(reward.amount_base_units||0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})+' EMPC' : 'REQUIREMENT // '+Number(reward.required_points||0).toLocaleString()+' XP'}</small></div>
-            <button className="outline small" disabled={rewardBusy} onClick={async()=>{setRewardBusy(true);setRewardNotice('SUBMITTING REWARD REQUEST...');const {error}=await supabase.rpc('request_matrix_reward',{p_reward_id:reward.id,p_destination_wallet:['empc','nft'].includes(reward.reward_type)?rewardWallet:null});if(error)setRewardNotice(error.message);else setRewardNotice('REQUEST RECEIVED. IT IS NOW IN THE REVIEW QUEUE.');const {data}=await supabase.from('reward_claims').select('id,reward_type,amount_base_units,status,destination_wallet,payout_reference,created_at,reward_id').order('created_at',{ascending:false}).limit(30);setMyRewardClaims(data||[]);setRewardBusy(false);}}>REQUEST ↗</button>
+            <button className="outline small" disabled={rewardBusy || (['empc','nft'].includes(reward.reward_type) && rewardWallet.trim().length < 20)} onClick={async()=>{setRewardBusy(true);setRewardNotice('SUBMITTING REWARD REQUEST...');const {error}=await supabase.rpc('request_matrix_reward',{p_reward_id:reward.id,p_destination_wallet:['empc','nft'].includes(reward.reward_type)?rewardWallet:null});if(error)setRewardNotice(error.message);else setRewardNotice('REQUEST RECEIVED. IT IS NOW IN THE REVIEW QUEUE.');const {data}=await supabase.from('reward_claims').select('id,reward_type,amount_base_units,status,destination_wallet,payout_reference,created_at,reward_id').order('created_at',{ascending:false}).limit(30);setMyRewardClaims(data||[]);setRewardBusy(false);}}>REQUEST ↗</button>
           </div>) : <div className="ranking-empty">NO REWARDS HAVE BEEN RELEASED YET. NEW BENEFITS WILL APPEAR HERE AFTER ADMINISTRATOR APPROVAL.</div>}
           {rewardsCatalog.some(r=>['empc','nft'].includes(r.reward_type)) && <div className="reward-wallet"><label>DESTINATION TON WALLET // REQUIRED FOR EMPC & NFT CLAIMS</label><input value={rewardWallet} onChange={e=>setRewardWallet(e.target.value)} placeholder="Paste your Tonkeeper wallet address"/></div>}
           <div className="squad-board-head"><span>MY REWARD REQUESTS</span><span>STATUS / DATE</span></div>
