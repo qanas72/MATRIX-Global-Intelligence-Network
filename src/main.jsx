@@ -347,12 +347,12 @@ function App() {
             <div className="reward-ledger-card"><span>EMPC // CONFIRMED RECORDS</span><b>{(Number(rewardSummary?.confirmed_empc_base_units||0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • LEDGER TOTAL</small></div>
             <div className="reward-ledger-card"><span>COLLECTED INSIGNIA</span><b>{myBadges.length}</b><small>BADGES / PASSPORT MARKS</small></div>
           </div>
+          {rewardsCatalog.some(r=>['empc','nft'].includes(r.reward_type)) && <div className="reward-wallet"><label>DESTINATION TON WALLET // REQUIRED FOR EMPC & NFT CLAIMS</label><input value={rewardWallet} onChange={e=>setRewardWallet(e.target.value)} placeholder="Paste your Tonkeeper wallet address"/></div>}
           <div className="squad-board-head"><span>AVAILABLE EMPIRE REWARDS</span><span>REQUEST ACCESS</span></div>
           {rewardBusy ? <div className="ranking-empty">VERIFYING REWARD RECORDS...</div> : rewardsCatalog.length ? rewardsCatalog.map(reward=><div className="reward-card" key={reward.id}>
             <div className="reward-card-main"><span className="eyebrow">{reward.reward_type.toUpperCase()} // MATRIX BENEFIT</span><b>{reward.title}</b><p>{reward.description||'An exclusive benefit for verified MATRIX agents.'}</p><small>{reward.reward_type==='empc' ? (Number(reward.amount_base_units||0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})+' EMPC' : 'REQUIREMENT // '+Number(reward.required_points||0).toLocaleString()+' XP'}</small></div>
             <button className="outline small" disabled={rewardBusy || (['empc','nft'].includes(reward.reward_type) && rewardWallet.trim().length < 20)} onClick={async()=>{setRewardBusy(true);setRewardNotice('SUBMITTING REWARD REQUEST...');const {error}=await supabase.rpc('request_matrix_reward',{p_reward_id:reward.id,p_destination_wallet:['empc','nft'].includes(reward.reward_type)?rewardWallet:null});if(error)setRewardNotice(error.message);else setRewardNotice('REQUEST RECEIVED. IT IS NOW IN THE REVIEW QUEUE.');const {data}=await supabase.from('reward_claims').select('id,reward_type,amount_base_units,status,destination_wallet,payout_reference,created_at,reward_id').order('created_at',{ascending:false}).limit(30);setMyRewardClaims(data||[]);setRewardBusy(false);}}>REQUEST ↗</button>
           </div>) : <div className="ranking-empty">NO REWARDS HAVE BEEN RELEASED YET. NEW BENEFITS WILL APPEAR HERE AFTER ADMINISTRATOR APPROVAL.</div>}
-          {rewardsCatalog.some(r=>['empc','nft'].includes(r.reward_type)) && <div className="reward-wallet"><label>DESTINATION TON WALLET // REQUIRED FOR EMPC & NFT CLAIMS</label><input value={rewardWallet} onChange={e=>setRewardWallet(e.target.value)} placeholder="Paste your Tonkeeper wallet address"/></div>}
           <div className="squad-board-head"><span>MY REWARD REQUESTS</span><span>STATUS / DATE</span></div>
           {myRewardClaims.length ? myRewardClaims.map(claim=><div className="reward-claim-row" key={claim.id}><div><b>{claim.reward_type.toUpperCase()} REWARD</b><small>{claim.amount_base_units ? (Number(claim.amount_base_units)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})+' EMPC' : claim.id.slice(0,8).toUpperCase()}</small>{claim.payout_reference&&<small>REFERENCE // {claim.payout_reference}</small>}</div><span className={'claim-status claim-'+claim.status}>{claim.status.toUpperCase()}</span></div>) : <div className="ranking-empty">NO REWARD REQUESTS YET.</div>}
           <div className="squad-board-head"><span>YOUR INSIGNIA & PASSPORT MARKS</span><span>AWARDED</span></div>
@@ -362,7 +362,7 @@ function App() {
         </>}
       </section>}
       {currentPage === 'vault' && <>
-      <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
+      <section id="vault" className="vault-strip"><div><div className="eyebrow">07 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
 
       </>}
       {currentPage === 'squads' && <section className="standalone-page squads-page">
@@ -400,7 +400,7 @@ function App() {
           {squadNotice&&<p className="ranking-notice">{squadNotice}</p>}
         </>}
       </section>}
-      {currentPage === 'shadow' && <section className="standalone-page shadow-page"><div className="eyebrow">04 // ENCRYPTED COMMUNITY</div><h2>SHADOW<br/><em>NETWORK.</em></h2><p>Squads, alliances and codename-based collaboration are being prepared for deployment.</p><div className="shadow-status">NETWORK NODE // COMING ONLINE</div></section>}
+      {currentPage === 'shadow' && <section className="standalone-page shadow-page"><div className="eyebrow">08 // ENCRYPTED COMMUNITY</div><h2>SHADOW<br/><em>NETWORK.</em></h2><p>Squads, alliances and codename-based collaboration are being prepared for deployment.</p><div className="shadow-status">NETWORK NODE // COMING ONLINE</div></section>}
       {currentPage === 'profile' && <>
       <section id="access" className="access-section">
         <div><div className="eyebrow">04 // IDENTITY PROTOCOL</div><h2>CLAIM YOUR<br/><em>CODENAME.</em></h2><p>Every agent starts with a clean record. Your identity inside MATRIX is defined by your actions.</p><div className="access-note"><span>◈</span> Your public profile uses a codename. Your email is never displayed publicly.</div></div>
