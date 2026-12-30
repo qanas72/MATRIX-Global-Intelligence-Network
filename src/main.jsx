@@ -23,6 +23,13 @@ function App() {
   const [squadMissionOptions, setSquadMissionOptions] = useState([]);
   const [squadMissionId, setSquadMissionId] = useState('');
   const [squadRequiredAgents, setSquadRequiredAgents] = useState(2);
+  const [rewardsCatalog, setRewardsCatalog] = useState([]);
+  const [myRewardClaims, setMyRewardClaims] = useState([]);
+  const [empcLedger, setEmpcLedger] = useState([]);
+  const [myBadges, setMyBadges] = useState([]);
+  const [rewardWallet, setRewardWallet] = useState('');
+  const [rewardBusy, setRewardBusy] = useState(false);
+  const [rewardNotice, setRewardNotice] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(() => new URLSearchParams(window.location.search).get('invite')?.toUpperCase() || '');
@@ -159,6 +166,28 @@ function App() {
   }, [session, currentPage]);
 
   useEffect(() => {
+    if (currentPage !== 'rewards' || !session?.user || !supabase) return;
+    let active = true;
+    setRewardBusy(true);
+    Promise.all([
+      supabase.from('matrix_rewards_catalog').select('id,reward_type,title,description,amount_base_units,required_points,max_supply,status').eq('status','active').order('created_at',{ascending:false}),
+      supabase.from('reward_claims').select('id,reward_type,amount_base_units,status,destination_wallet,payout_reference,created_at,reward_id').order('created_at',{ascending:false}).limit(30),
+      supabase.from('empc_ledger').select('amount_base_units,status,transaction_type,created_at').order('created_at',{ascending:false}).limit(100),
+      supabase.from('user_badges').select('badge_code,awarded_at').order('awarded_at',{ascending:false})
+    ]).then(([catalog,claims,ledger,badges])=>{
+      if(!active)return;
+      const error=catalog.error||claims.error||ledger.error||badges.error;
+      setRewardsCatalog(catalog.data||[]);
+      setMyRewardClaims(claims.data||[]);
+      setEmpcLedger(ledger.data||[]);
+      setMyBadges(badges.data||[]);
+      setRewardNotice(error?error.message:'');
+      setRewardBusy(false);
+    });
+    return ()=>{active=false;};
+  },[session,currentPage]);
+
+  useEffect(() => {
     if (!supabase) return;
     supabase.from('missions').select('id,title,summary,description,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
       .then(({ data }) => setMissions(data || []));
@@ -245,7 +274,7 @@ function App() {
   return <div className="shell">
     <header className="topbar">
       <a className="brand" href="/" onClick={e=>navigatePage(e,'home')}><span className="brand-mark">M</span><span>MATRIX<small>GLOBAL INTELLIGENCE NETWORK</small></span></a>
-      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=rankings" onClick={e=>navigatePage(e,'rankings')}>RANKINGS</a><a href="?page=squads" onClick={e=>navigatePage(e,'squads')}>SQUADS</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
+      <nav><a href="?page=home" onClick={e=>navigatePage(e,'home')}>HOME</a><a href="?page=arena" onClick={e=>navigatePage(e,'arena')}>ARENA</a><a href="?page=rankings" onClick={e=>navigatePage(e,'rankings')}>RANKINGS</a><a href="?page=squads" onClick={e=>navigatePage(e,'squads')}>SQUADS</a><a href="?page=rewards" onClick={e=>navigatePage(e,'rewards')}>EMPIRE</a><a href="?page=vault" onClick={e=>navigatePage(e,'vault')}>VAULT</a><a href="?page=shadow" onClick={e=>navigatePage(e,'shadow')}>SHADOW</a><a href="?page=profile" onClick={e=>navigatePage(e,'profile')}>PROFILE</a></nav>
       <div className="top-action">{session ? <button className="outline small" onClick={signOut}>SIGN OUT</button> : <a className="outline small" href="#access">ENTER NETWORK</a>}</div>
     </header>
 
@@ -305,6 +334,30 @@ function App() {
               </div>) : <div className="ranking-empty">NO AGENT RECORDS AVAILABLE YET.</div>}
             {leaderboardNotice && <p className="ranking-notice">{leaderboardNotice}</p>}
           </div>}
+      </section>}
+      {currentPage === 'rewards' && <section className="standalone-page rewards-page">
+        <div className="eyebrow">06 // EMPIRE REWARDS</div>
+        <h2>REWARDS<br/><em>OF THE EMPIRE.</em></h2>
+        <p>Verified mission rewards, exclusive NFT passports, prizes and VIP privileges. Every request is recorded and reviewed. A ledger entry is an internal record — it is not an on-chain transfer.</p>
+        {!session ? <div className="ranking-access"><b>AUTHENTICATION REQUIRED</b><p>Sign in to view your reward ledger and available benefits.</p><button className="primary" onClick={()=>navigatePage(null,'profile')}>ENTER NETWORK ↗</button></div> : <>
+          <div className="reward-ledger-grid">
+            <div className="reward-ledger-card"><span>EMPC // PENDING REVIEW</span><b>{(empcLedger.filter(x=>x.status==='pending').reduce((n,x)=>n+Number(x.amount_base_units||0),0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • 9 DECIMALS</small></div>
+            <div className="reward-ledger-card"><span>EMPC // CONFIRMED RECORDS</span><b>{(empcLedger.filter(x=>x.status==='confirmed').reduce((n,x)=>n+Number(x.amount_base_units||0),0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})}</b><small>EMPC • LEDGER TOTAL</small></div>
+            <div className="reward-ledger-card"><span>COLLECTED INSIGNIA</span><b>{myBadges.length}</b><small>BADGES / PASSPORT MARKS</small></div>
+          </div>
+          <div className="squad-board-head"><span>AVAILABLE EMPIRE REWARDS</span><span>REQUEST ACCESS</span></div>
+          {rewardBusy ? <div className="ranking-empty">VERIFYING REWARD RECORDS...</div> : rewardsCatalog.length ? rewardsCatalog.map(reward=><div className="reward-card" key={reward.id}>
+            <div className="reward-card-main"><span className="eyebrow">{reward.reward_type.toUpperCase()} // MATRIX BENEFIT</span><b>{reward.title}</b><p>{reward.description||'An exclusive benefit for verified MATRIX agents.'}</p><small>{reward.reward_type==='empc' ? (Number(reward.amount_base_units||0)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})+' EMPC' : 'REQUIREMENT // '+Number(reward.required_points||0).toLocaleString()+' XP'}</small></div>
+            <button className="outline small" disabled={rewardBusy} onClick={async()=>{setRewardBusy(true);setRewardNotice('SUBMITTING REWARD REQUEST...');const {error}=await supabase.rpc('request_matrix_reward',{p_reward_id:reward.id,p_destination_wallet:['empc','nft'].includes(reward.reward_type)?rewardWallet:null});if(error)setRewardNotice(error.message);else setRewardNotice('REQUEST RECEIVED. IT IS NOW IN THE REVIEW QUEUE.');const {data}=await supabase.from('reward_claims').select('id,reward_type,amount_base_units,status,destination_wallet,payout_reference,created_at,reward_id').order('created_at',{ascending:false}).limit(30);setMyRewardClaims(data||[]);setRewardBusy(false);}}>REQUEST ↗</button>
+          </div>) : <div className="ranking-empty">NO REWARDS HAVE BEEN RELEASED YET. NEW BENEFITS WILL APPEAR HERE AFTER ADMINISTRATOR APPROVAL.</div>}
+          {rewardsCatalog.some(r=>['empc','nft'].includes(r.reward_type)) && <div className="reward-wallet"><label>DESTINATION TON WALLET // REQUIRED FOR EMPC & NFT CLAIMS</label><input value={rewardWallet} onChange={e=>setRewardWallet(e.target.value)} placeholder="Paste your Tonkeeper wallet address"/></div>}
+          <div className="squad-board-head"><span>MY REWARD REQUESTS</span><span>STATUS / DATE</span></div>
+          {myRewardClaims.length ? myRewardClaims.map(claim=><div className="reward-claim-row" key={claim.id}><div><b>{claim.reward_type.toUpperCase()} REWARD</b><small>{claim.amount_base_units ? (Number(claim.amount_base_units)/1e9).toLocaleString(undefined,{maximumFractionDigits:9})+' EMPC' : claim.id.slice(0,8).toUpperCase()}</small>{claim.payout_reference&&<small>REFERENCE // {claim.payout_reference}</small>}</div><span className={'claim-status claim-'+claim.status}>{claim.status.toUpperCase()}</span></div>) : <div className="ranking-empty">NO REWARD REQUESTS YET.</div>}
+          <div className="squad-board-head"><span>YOUR INSIGNIA & PASSPORT MARKS</span><span>AWARDED</span></div>
+          {myBadges.length ? <div className="badge-list">{myBadges.map((badge,i)=><div className="badge-chip" key={badge.badge_code+'-'+i}>◈ {badge.badge_code}</div>)}</div> : <div className="ranking-empty">NO PASSPORT MARKS AWARDED YET.</div>}
+          {rewardNotice&&<p className="ranking-notice">{rewardNotice}</p>}
+          <p className="reward-disclaimer">EMPC amounts shown above are internal ledger records in 9-decimal base units. A reward is not paid until the authorized team completes the payout and records its transaction reference. NFT passports and physical prizes also require manual fulfillment review.</p>
+        </>}
       </section>}
       {currentPage === 'vault' && <>
       <section id="vault" className="vault-strip"><div><div className="eyebrow">03 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
