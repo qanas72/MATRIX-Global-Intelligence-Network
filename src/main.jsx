@@ -37,7 +37,7 @@ function App() {
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.from('missions').select('id,title,summary,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
+    supabase.from('missions').select('id,title,summary,description,difficulty,points_reward,status').eq('status','published').order('created_at',{ascending:false}).limit(3)
       .then(({ data }) => setMissions(data || []));
   }, []);
 
@@ -119,6 +119,7 @@ function App() {
         {selectedMission && <div className="mission-console">
           <div className="eyebrow">SECURE BRIEFING // {selectedMission.difficulty?.toUpperCase() || 'CLASSIFIED'}</div>
           <h3>{selectedMission.title}</h3>
+          {selectedMission.description && <p className="mission-description">{selectedMission.description}</p>}
           {activeStage && <><h4>{activeStage.title}</h4><p>{activeStage.instructions}</p><form onSubmit={submitAnswer} className="mission-answer-form"><input value={answer} onChange={e=>setAnswer(e.target.value)} placeholder="ENTER DECODED RESPONSE" autoComplete="off" maxLength="500"/><button className="primary" disabled={missionBusy || !answer.trim()}>{missionBusy ? 'PROCESSING...' : 'SUBMIT RESPONSE ↗'}</button></form></>}
           {missionNotice && <p className="mission-feedback">{missionNotice}</p>}
         </div>}
