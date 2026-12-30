@@ -79,3 +79,30 @@ html{scroll-behavior:auto}
 .operation-track{height:5px;background:#1b2a1e;display:block;overflow:hidden}
 .operation-track i{display:block;height:100%;background:var(--green);box-shadow:0 0 10px #9bff4c66}
 @media(max-width:650px){.squad-operation-row{grid-template-columns:1fr auto;gap:12px;padding:15px 10px}.operation-progress{grid-column:1/-1;grid-row:2}.squad-operation-row>.outline{grid-column:2;grid-row:1}.operation-meta>b{font-size:18px}}
+
+
+/* EMPIRE Rewards */
+.rewards-page{background:radial-gradient(ellipse at 78% 12%,#28200f 0,transparent 40%),#050806}
+.reward-ledger-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-width:900px;margin:34px 0 42px}
+.reward-ledger-card{border:1px solid #51452b;background:linear-gradient(145deg,#17150d,#090d09);padding:20px;min-width:0}
+.reward-ledger-card span,.reward-ledger-card small{display:block;font:8px 'DM Mono';letter-spacing:1px;color:#9d916f;line-height:1.7}
+.reward-ledger-card b{display:block;font:700 clamp(20px,3vw,30px) 'Barlow Condensed';color:var(--gold);margin:14px 0 8px;overflow-wrap:anywhere}
+.reward-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center;max-width:820px;padding:20px;border-bottom:1px solid #2a2a1b;background:#0b0e09}
+.reward-card-main{display:flex;flex-direction:column;gap:8px;min-width:0}
+.reward-card-main .eyebrow{font-size:7px;color:var(--gold)}
+.reward-card-main>b{font:700 23px 'Barlow Condensed';letter-spacing:.8px}
+.reward-card-main>p{font-size:11px;line-height:1.8;color:#9aa79d;margin:0}
+.reward-card-main>small{font:8px 'DM Mono';color:var(--green);letter-spacing:.8px}
+.reward-wallet{max-width:820px;margin:22px 0 38px;padding:16px;border:1px solid #51452b;background:#0c100b}
+.reward-wallet label{display:block;font:8px 'DM Mono';letter-spacing:1px;color:var(--gold);margin-bottom:10px}
+.reward-wallet input{width:100%;background:#050806;border:1px solid #2b3c2d;color:#e6eee7;padding:13px;font:10px 'DM Mono'}
+.reward-claim-row{display:flex;align-items:center;justify-content:space-between;gap:14px;max-width:820px;padding:15px 18px;border-bottom:1px solid var(--line);background:#080e0a}
+.reward-claim-row>div{display:flex;flex-direction:column;gap:6px;min-width:0}
+.reward-claim-row b{font:600 15px 'Barlow Condensed';letter-spacing:.8px}
+.reward-claim-row small{font:8px 'DM Mono';color:#829087;overflow-wrap:anywhere}
+.claim-status{font:8px 'DM Mono';letter-spacing:1px;padding:8px 10px;border:1px solid #59664f;color:#c6a45b;white-space:nowrap}
+.claim-paid{color:var(--green);border-color:#496c3f}.claim-rejected{color:#d27d70;border-color:#70443d}.claim-approved{color:var(--green);border-color:#496c3f}
+.badge-list{display:flex;flex-wrap:wrap;gap:10px;max-width:820px;padding:18px 0}
+.badge-chip{border:1px solid #78613a;background:#17140c;color:var(--gold);padding:10px 13px;font:9px 'DM Mono';letter-spacing:.8px}
+.reward-disclaimer{max-width:820px;margin-top:30px;padding:15px;border-left:2px solid var(--gold);background:#c6a45b0a;font:8px 'DM Mono';line-height:1.9;color:#8e9a90}
+@media(max-width:650px){.reward-ledger-grid{grid-template-columns:1fr;gap:8px}.reward-ledger-card{padding:15px}.reward-card{padding:16px 10px;gap:10px}.reward-card-main>b{font-size:20px}.reward-claim-row{padding:14px 10px}.claim-status{font-size:7px;padding:7px}.topbar nav a{font-size:6px;letter-spacing:0;padding-left:2px;padding-right:2px}}
