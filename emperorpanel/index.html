@@ -33,6 +33,25 @@
 <div id="staffMsg" class="status">Staff records are visible only to the administrator.</div>
 <div id="staffList"></div>
 </div>
+
+<div class="card" id="empireRewards"><h2>EMPIRE REWARDS CONTROL</h2>
+<p class="muted">Publish EMPC rewards, NFT passports, VIP privileges and prizes. EMPC entries remain internal ledger records until a real payout reference is recorded.</p>
+<form id="rewardForm">
+<div class="grid">
+<div><label>REWARD TYPE</label><select id="rewardType"><option value="empc">EMPC</option><option value="nft">NFT PASSPORT</option><option value="vip">VIP PRIVILEGE</option><option value="prize">PRIZE</option></select></div>
+<div><label>VISIBILITY</label><select id="rewardStatus"><option value="draft">Draft</option><option value="active">Active / Public</option></select></div>
+<div><label>REQUIRED AGENT XP</label><input id="rewardXP" type="number" min="0" value="0"></div>
+<div><label>MAX CLAIMS (BLANK = UNLIMITED)</label><input id="rewardSupply" type="number" min="1" placeholder="Unlimited"></div>
+</div>
+<label>REWARD TITLE</label><input id="rewardTitle" maxlength="80" required placeholder="e.g. MATRIX NFT PASSPORT">
+<label>DESCRIPTION</label><textarea id="rewardDescription" maxlength="2000" placeholder="Explain the benefit and fulfillment conditions"></textarea>
+<label>EMPC AMOUNT IN BASE UNITS (EMPC ONLY)</label><input id="rewardAmount" type="number" min="1" step="1" placeholder="Leave blank for NFT / VIP / prize">
+<button class="btn" id="createRewardBtn">CREATE REWARD</button>
+</form>
+<div id="rewardsMsg" class="status">Reward catalog is administrator-controlled.</div>
+<div id="rewardCatalogList"></div>
+</div>
+<div class="card" id="rewardClaims"><h2>REWARD CLAIM REVIEW</h2><p class="muted">Approve or reject requests. Mark EMPC and NFT claims as paid only after entering the actual transaction hash or fulfillment reference.</p><div id="rewardClaimsList" class="status">Loading reward requests...</div></div>
 </section></main>
 <script>
 (() => {
@@ -49,6 +68,7 @@
    current=session;$('login').classList.add('hidden');$('dashboard').classList.remove('hidden');$('identity').textContent='AUTHORIZED // '+session.user.email;
    await loadMissions();
    await loadStaff();
+   await loadRewards();
  }
  async function loadMissions(){
    const {data,error}=await sb.from('missions').select('id,slug,title,summary,difficulty,points_reward,status,created_at').order('created_at',{ascending:false});
@@ -107,6 +127,45 @@
    say('staffMsg','Staff role and access saved.');$('staffForm').reset();await loadStaff();
  });
 
+ async function loadRewards(){
+   const [catalogResult,claimsResult]=await Promise.all([
+     sb.rpc('admin_list_matrix_rewards'),
+     sb.rpc('admin_list_matrix_reward_claims')
+   ]);
+   if(catalogResult.error||claimsResult.error){say('rewardsMsg',(catalogResult.error||claimsResult.error).message,true);return;}
+   const catalog=Array.isArray(catalogResult.data)?catalogResult.data:[];
+   const claims=Array.isArray(claimsResult.data)?claimsResult.data:[];
+   $('rewardCatalogList').innerHTML=catalog.map(r=>'<div class="mission"><div class="row"><div><b>'+esc(r.title)+'</b> <span class="pill">'+esc(r.reward_type.toUpperCase())+'</span><div class="muted">'+esc(r.status)+' · '+(r.reward_type==='empc'?esc(r.amount_base_units)+' base units':Number(r.required_points||0)+' XP required')+' · '+(r.max_supply===null?'Unlimited':r.max_supply+' max claims')+'</div></div><button class="btn secondary" data-reward-id="'+esc(r.id)+'" data-reward-status="'+esc(r.status)+'">'+(r.status==='active'?'PAUSE':r.status==='retired'?'RETIRED':'ACTIVATE')+'</button></div></div>').join('')||'<p class="muted">No rewards created yet.</p>';
+   $('rewardCatalogList').querySelectorAll('[data-reward-id]').forEach(b=>b.addEventListener('click',async()=>{
+     if(b.dataset.rewardStatus==='retired')return;
+     b.disabled=true;const next=b.dataset.rewardStatus==='active'?'paused':'active';
+     const {error}=await sb.rpc('admin_set_matrix_reward_status',{p_reward_id:b.dataset.rewardId,p_status:next});
+     if(error)say('rewardsMsg',error.message,true);else say('rewardsMsg','Reward status changed to '+next.toUpperCase()+'.');
+     await loadRewards();
+   }));
+   $('rewardClaimsList').innerHTML=claims.map(r=>'<div class="mission"><div class="row"><div><b>'+esc(r.reward_title)+'</b> <span class="pill">'+esc(r.status.toUpperCase())+'</span><div class="muted">'+esc(r.codename)+' · '+esc(r.agent_code||'NO AGENT CODE')+' · '+esc(r.reward_type.toUpperCase())+'</div><div class="muted">'+(r.amount_base_units?esc(r.amount_base_units)+' base units':'No token amount')+' · '+esc(r.destination_wallet||'No destination wallet')+'</div></div><div><small class="muted">CLAIM '+esc(r.id.slice(0,8).toUpperCase())+'</small></div></div>'+(r.status==='requested'?'<div class="row"><button class="btn" data-claim-id="'+esc(r.id)+'" data-claim-status="approved">APPROVE</button><button class="btn warn" data-claim-id="'+esc(r.id)+'" data-claim-status="rejected">REJECT</button></div>':r.status==='approved'?'<label>TRANSACTION HASH / FULFILLMENT REFERENCE</label><input id="claim-ref-'+esc(r.id)+'" placeholder="Required for EMPC and NFT payouts"><button class="btn" data-claim-id="'+esc(r.id)+'" data-claim-status="paid">MARK FULFILLED / PAID</button>':'<div class="muted">REFERENCE: '+esc(r.payout_reference||'—')+'</div>')+'</div>').join('')||'No reward requests yet.';
+   $('rewardClaimsList').querySelectorAll('[data-claim-id]').forEach(b=>b.addEventListener('click',async()=>{
+     b.disabled=true;const ref=$('claim-ref-'+b.dataset.claimId)?.value.trim()||null;
+     const {error}=await sb.rpc('admin_review_matrix_reward_claim',{p_claim_id:b.dataset.claimId,p_status:b.dataset.claimStatus,p_payout_reference:ref});
+     if(error)say('rewardsMsg',error.message,true);else say('rewardsMsg','Claim status updated to '+b.dataset.claimStatus.toUpperCase()+'.');
+     await loadRewards();
+   }));
+ }
+ $('rewardForm').addEventListener('submit',async e=>{
+   e.preventDefault();$('createRewardBtn').disabled=true;
+   const type=$('rewardType').value,amount=$('rewardAmount').value.trim();
+   const {error}=await sb.rpc('admin_create_matrix_reward',{
+     p_reward_type:type,p_title:$('rewardTitle').value.trim(),p_description:$('rewardDescription').value.trim(),
+     p_amount_base_units:type==='empc'&&amount?amount:null,p_required_points:Number($('rewardXP').value||0),
+     p_max_supply:$('rewardSupply').value?Number($('rewardSupply').value):null,p_status:$('rewardStatus').value
+   });
+   $('createRewardBtn').disabled=false;
+   if(error){say('rewardsMsg',error.message,true);return;}
+   $('rewardForm').reset();$('rewardXP').value=0;$('rewardStatus').value='draft';
+   say('rewardsMsg','Reward created. Activate it when ready for agents.');await loadRewards();
+ });
+ $('rewardType').addEventListener('change',()=>{$('rewardAmount').disabled=$('rewardType').value!=='empc';if($('rewardType').value!=='empc')$('rewardAmount').value='';});
+ $('rewardType').dispatchEvent(new Event('change'));
  function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginBtn').disabled=true;say('loginMsg','Verifying administrator credentials...');const {data,error}=await sb.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('loginBtn').disabled=false;if(error){say('loginMsg',error.message,true);return;}await enter(data.session);});
  $('logout').addEventListener('click',async()=>{await sb.auth.signOut();});
