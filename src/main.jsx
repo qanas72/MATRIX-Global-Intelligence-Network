@@ -107,7 +107,13 @@ function App() {
     setBusy(true); setNotice('');
     const action = authMode === 'signin'
       ? supabase.auth.signInWithPassword({ email, password })
-      : supabase.auth.signUp({ email, password });
+      : supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: 'https://qanas72.github.io/MATRIX-Global-Intelligence-Network/'
+          }
+        });
     const { error } = await action;
     setNotice(error ? error.message : authMode === 'signup' ? 'Account request received. Check your email if confirmation is enabled.' : 'Access granted.');
     setBusy(false);
