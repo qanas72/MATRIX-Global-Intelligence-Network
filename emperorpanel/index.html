@@ -22,6 +22,17 @@
 <label>CORRECT ANSWER (leave blank to keep existing)</label><input id="stageAnswer" type="password" maxlength="500" autocomplete="new-password">
 <div class="row"><button class="btn" id="saveStageBtn">SAVE STAGE</button><button class="btn secondary" type="button" id="newStageBtn">NEW STAGE</button></div></form>
 <div id="stageMsg" class="status">All stages need a secure answer before publishing.</div></div></div>
+
+<div class="card" id="staffManagement"><h2>STAFF MANAGEMENT</h2>
+<p class="muted">Only the MATRIX administrator can appoint staff, change roles, or suspend access.</p>
+<form id="staffForm">
+<label>ACCOUNT USER ID (UUID)</label><input id="staffUserId" required placeholder="Paste the account User ID">
+<div class="grid"><div><label>STAFF ROLE</label><select id="staffRole"><option value="staff">Staff</option><option value="agent">Agent</option><option value="supervisor">Supervisor</option></select></div><div><label>ACCESS</label><select id="staffActive"><option value="true">Active</option><option value="false">Inactive</option></select></div></div>
+<button class="btn" id="saveStaffBtn">SAVE STAFF ACCESS</button>
+</form>
+<div id="staffMsg" class="status">Staff records are visible only to the administrator.</div>
+<div id="staffList"></div>
+</div>
 </section></main>
 <script>
 (() => {
@@ -37,6 +48,7 @@
    if(error||data!==true){await sb.auth.signOut();say('loginMsg','ACCESS DENIED. This account does not have the MATRIX administrator role.',true);return;}
    current=session;$('login').classList.add('hidden');$('dashboard').classList.remove('hidden');$('identity').textContent='AUTHORIZED // '+session.user.email;
    await loadMissions();
+   await loadStaff();
  }
  async function loadMissions(){
    const {data,error}=await sb.from('missions').select('id,slug,title,summary,difficulty,points_reward,status,created_at').order('created_at',{ascending:false});
@@ -72,6 +84,27 @@
    if(answer){const {error}=await sb.rpc('admin_set_mission_stage_answer',{p_stage_id:res.data.id,p_answer:answer,p_validation_config:{}});if(error){say('stageMsg','Stage saved, answer setup failed: '+error.message,true);$('saveStageBtn').disabled=false;await loadStages();return;}}
    say('stageMsg',answer?'Stage and secure answer saved.':'Stage saved. Add its answer before publishing.');
    $('saveStageBtn').disabled=false;resetStage();await loadStages();
+ });
+
+
+ async function loadStaff(){
+   const {data,error}=await sb.rpc('admin_list_matrix_staff');
+   if(error){say('staffMsg','Could not load staff: '+error.message,true);return;}
+   const rows=Array.isArray(data)?data:[];
+   $('staffList').innerHTML=rows.map(s=>'<div class="mission"><div class="row"><div><b>'+esc(s.display_name||s.codename||s.agent_code||s.user_id)+'</b> <span class="pill">'+esc(s.staff_role)+'</span><div class="muted">'+esc(s.agent_code||'No agent code')+' · '+(s.is_active?'ACTIVE':'INACTIVE')+' · '+esc(s.user_id)+'</div></div><button class="btn secondary" data-staff-id="'+esc(s.user_id)+'" data-staff-role="'+esc(s.staff_role)+'" data-staff-active="'+(!s.is_active)+'">'+(s.is_active?'SUSPEND':'ACTIVATE')+'</button></div></div>').join('')||'<p class="muted">No staff appointed yet.</p>';
+   $('staffList').querySelectorAll('[data-staff-id]').forEach(b=>b.addEventListener('click',async()=>{
+     b.disabled=true;
+     const {error}=await sb.rpc('admin_set_matrix_staff',{p_user_id:b.dataset.staffId,p_staff_role:b.dataset.staffRole,p_is_active:b.dataset.staffActive==='true'});
+     if(error)say('staffMsg',error.message,true);else say('staffMsg','Staff access updated.');
+     await loadStaff();
+   }));
+ }
+ $('staffForm').addEventListener('submit',async e=>{
+   e.preventDefault();$('saveStaffBtn').disabled=true;
+   const {error}=await sb.rpc('admin_set_matrix_staff',{p_user_id:$('staffUserId').value.trim(),p_staff_role:$('staffRole').value,p_is_active:$('staffActive').value==='true'});
+   $('saveStaffBtn').disabled=false;
+   if(error){say('staffMsg',error.message,true);return;}
+   say('staffMsg','Staff role and access saved.');$('staffForm').reset();await loadStaff();
  });
 
  function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
