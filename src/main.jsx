@@ -31,6 +31,10 @@ function App() {
   const [rewardWallet, setRewardWallet] = useState('');
   const [rewardBusy, setRewardBusy] = useState(false);
   const [rewardNotice, setRewardNotice] = useState('');
+  const [vaultData, setVaultData] = useState(null);
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [vaultNotice, setVaultNotice] = useState('');
+  const [selectedVaultItem, setSelectedVaultItem] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(() => new URLSearchParams(window.location.search).get('invite')?.toUpperCase() || '');
@@ -185,6 +189,20 @@ function App() {
       setMyBadges(badges.data||[]);
       setRewardNotice(error?error.message:'');
       setRewardBusy(false);
+    });
+    return ()=>{active=false;};
+  },[session,currentPage]);
+
+  useEffect(() => {
+    if (currentPage !== 'vault') return;
+    if (!session?.user || !supabase) { setVaultData(null); setVaultNotice('SIGN IN TO ACCESS THE VAULT.'); return; }
+    let active = true;
+    setVaultBusy(true);
+    supabase.rpc('get_matrix_vault').then(({data,error})=>{
+      if(!active)return;
+      setVaultData(data||null);
+      setVaultNotice(error ? error.message : '');
+      setVaultBusy(false);
     });
     return ()=>{active=false;};
   },[session,currentPage]);
@@ -362,8 +380,30 @@ function App() {
         </>}
       </section>}
       {currentPage === 'vault' && <>
-      <section id="vault" className="vault-strip"><div><div className="eyebrow">07 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>LOCKED</b><small>LEVEL // ???</small></div></section>
-
+      <section id="vault" className="vault-strip"><div><div className="eyebrow">07 // RESTRICTED ACCESS</div><h2>NOT EVERYTHING<br/>IS MEANT TO BE <em>FOUND.</em></h2><p>Some doors open only when your record proves you belong.</p></div><div className="vault-seal"><span>ACCESS</span><b>{vaultData?.rank?.toUpperCase()||'LOCKED'}</b><small>LEVEL // {Number(vaultData?.points||0).toLocaleString()} XP</small></div></section>
+      <section className="standalone-page vault-page">
+        <div className="squad-board-head"><span>CLASSIFIED KNOWLEDGE ARCHIVE</span><span>{vaultData?.items?.length||0} RELEASED FILES</span></div>
+        {!session ? <div className="ranking-access"><b>AUTHENTICATION REQUIRED</b><p>Sign in to verify your clearance level and access classified files.</p><button className="primary" onClick={()=>navigatePage(null,'profile')}>ENTER NETWORK ↗</button></div>
+        : vaultBusy ? <div className="ranking-empty">VERIFYING CLEARANCE & DECRYPTING ARCHIVE...</div>
+        : selectedVaultItem ? <article className="vault-document">
+            <button className="outline small" onClick={()=>setSelectedVaultItem(null)}>← BACK TO ARCHIVE</button>
+            <div className="eyebrow">CLASSIFIED // {selectedVaultItem.slug?.toUpperCase()}</div>
+            <h2>{selectedVaultItem.title}</h2>
+            <p>{selectedVaultItem.summary}</p>
+            <div className="vault-document-content">{selectedVaultItem.content_markdown}</div>
+          </article>
+        : <div className="vault-grid">
+            {(vaultData?.items||[]).map(item=><article className={'vault-file '+(item.is_unlocked?'is-unlocked':'is-locked')} key={item.id}>
+              <div className="vault-file-top"><span>{item.is_unlocked?'CLEARANCE GRANTED':'RESTRICTED FILE'}</span><b>{item.is_unlocked?'◈':'▣'}</b></div>
+              <h3>{item.title}</h3><p>{item.summary||'A classified MATRIX archive file.'}</p>
+              <div className="vault-requirements"><span>{item.minimum_rank_code?('RANK // '+item.minimum_rank_code.toUpperCase()):'RANK // ANY'}</span><span>{Number(item.required_points||0).toLocaleString()} XP</span></div>
+              <button className={item.is_unlocked?'primary':'outline'} disabled={!item.is_unlocked} onClick={()=>setSelectedVaultItem(item)}>{item.is_unlocked?'DECRYPT FILE ↗':'CLEARANCE NOT MET'}</button>
+            </article>)}
+            {!vaultData?.items?.length&&<div className="ranking-empty">THE ARCHIVE IS EMPTY. NEW CLASSIFIED FILES WILL BE RELEASED BY MATRIX COMMAND.</div>}
+          </div>}
+        {vaultNotice&&<p className="ranking-notice">{vaultNotice}</p>}
+        <p className="reward-disclaimer">CLEARANCE IS BASED ON VERIFIED XP, AGENT RANK OR A DIRECT ACCESS GRANT. LOCKED FILE CONTENT IS NOT SENT TO YOUR DEVICE UNTIL ACCESS IS APPROVED.</p>
+      </section>
       </>}
       {currentPage === 'squads' && <section className="standalone-page squads-page">
         <div className="eyebrow">05 // SQUAD OPERATIONS</div>
