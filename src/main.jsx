@@ -10,6 +10,7 @@ const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabase
 function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [agentStats, setAgentStats] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMode, setAuthMode] = useState('signin');
@@ -30,9 +31,17 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!supabase || !session?.user) { setProfile(null); return; }
-    supabase.from('profiles').select('codename, display_name, agent_code').eq('id', session.user.id).maybeSingle()
-      .then(({ data }) => setProfile(data));
+    if (!supabase || !session?.user) { setProfile(null); setAgentStats(null); return; }
+    let active = true;
+    Promise.all([
+      supabase.from('profiles').select('codename, display_name, agent_code').eq('id', session.user.id).maybeSingle(),
+      supabase.rpc('get_my_agent_progress')
+    ]).then(([profileResult, progressResult]) => {
+      if (!active) return;
+      setProfile(profileResult.data);
+      setAgentStats(progressResult.data || null);
+    });
+    return () => { active = false; };
   }, [session]);
 
   useEffect(() => {
@@ -131,7 +140,7 @@ function App() {
         <div><div className="eyebrow">04 // IDENTITY PROTOCOL</div><h2>CLAIM YOUR<br/><em>CODENAME.</em></h2><p>Every agent starts with a clean record. Your identity inside MATRIX is defined by your actions.</p><div className="access-note"><span>◈</span> Your public profile uses a codename. Your email is never displayed publicly.</div></div>
         <div className="auth-panel">
           <div className="panel-top"><span>NETWORK AUTHENTICATION</span><span className="live-dot">● SECURE</span></div>
-          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>RECRUIT</b></span><span>POINTS <b>TRACKED IN LEDGER</b></span></div><button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/><button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
+          {session ? <div className="signed-in"><div className="agent-avatar">M</div><div className="eyebrow">ACCESS CONFIRMED</div><h3>{profile?.codename || profile?.display_name || 'NEW AGENT'}</h3><p>{profile?.agent_code || 'AGENT CODE ASSIGNING...'}</p><div className="agent-stats"><span>RANK <b>{agentStats?.rank || 'RECRUIT'}</b></span><span>POINTS <b>{Number(agentStats?.points || 0).toLocaleString()} XP</b></span></div>{agentStats?.next_rank && <p className="rank-next">{agentStats.points_to_next} XP TO {agentStats.next_rank.toUpperCase()}</p>}<button className="primary full" onClick={signOut}>END SESSION</button></div> : <form onSubmit={authenticate}><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="agent@network.net" required/><label>ACCESS KEY</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Minimum 6 characters" minLength="6" required/><button className="primary full" disabled={busy}>{busy ? 'AUTHENTICATING...' : authMode === 'signin' ? 'ACCESS NETWORK ↗' : 'CREATE AGENT ACCOUNT ↗'}</button><div className="auth-switch">{authMode === 'signin' ? 'NEW TO THE NETWORK?' : 'ALREADY REGISTERED?'} <button type="button" onClick={()=>{setAuthMode(authMode==='signin'?'signup':'signin');setNotice('')}}>{authMode==='signin'?'CREATE ACCOUNT':'SIGN IN'}</button></div>{notice && <p className="notice">{notice}</p>}</form>}
           <div className="panel-bottom">AUTH GATEWAY // SUPABASE SECURE IDENTITY</div>
         </div>
       </section>
